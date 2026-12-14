@@ -845,6 +845,19 @@ const Live = (() => {
       if (st === 'lobby') {
         show('lsWait');
         $('lsWaitText').textContent = `참가 완료! 선생님이 시작하기를 기다려요 · 지금 ${ps.length}명`;
+        const key = JSON.stringify(ps.map(p => [p.id, p.name, p.team]));
+        if (key !== this.lobbyKey) {
+          this.lobbyKey = key;
+          let chips = $('lsWait').querySelector('.ls-chips');
+          if (!chips) { chips = el('div', 'ls-chips'); $('lsWait').appendChild(chips); }
+          chips.textContent = '';
+          ps.sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0)).forEach(p => {
+            const t = teamOf(p.team);
+            const c = el('span', 'ls-chip' + (p.id === uid ? ' me' : ''), p.name || '');
+            if (t) { c.style.background = t.color; c.style.color = '#fff'; c.style.borderColor = t.color; }
+            chips.appendChild(c);
+          });
+        }
         return;
       }
       if ((st === 'countdown' || st === 'playing') && now() < info.startAt) {
@@ -877,24 +890,78 @@ const Live = (() => {
       $('lsStat').textContent = `${this.cpm()}타 · 콤보 ${this.combo}`;
       const side = $('lsSide');
       side.textContent = '';
-      if (info.mode === 'race') {
-        const ranked = raceRank(ps);
-        const me = ranked.findIndex(p => p.id === uid) + 1;
-        const total = info.words.reduce((s, x) => s + jamoLen(x), 0);
-        const bar = el('div', 'ls-bar'); const f = el('div', 'ls-bar-fill'); f.style.width = Math.min(100, (this.jamo + this.partial()) / total * 100) + '%'; bar.appendChild(f);
-        side.append(el('div', 'ls-big', `${me || '-'}위 / ${ps.length}명`), el('div', '', `${this.idx} / ${info.words.length} 단어`), bar);
-      } else {
-        const rs = raidState(info, ps, this.events);
-        for (const t of Object.values(rs)) {
-          const r = el('div', 'ls-team' + (myTeam && t.team.id === myTeam.id ? ' mine' : ''));
-          r.style.setProperty('--tc', t.team.color);
-          const bar = el('div', 'ls-bar'); const f = el('div', 'ls-bar-fill'); f.style.width = (t.pct * 100) + '%'; bar.appendChild(f);
-          r.append(el('span', '', `${t.team.name}${myTeam && t.team.id === myTeam.id ? ' (우리)' : ''} 보스`), bar);
-          side.appendChild(r);
-        }
-        const g = el('div', 'ls-gauge'); const gf = el('div', 'ls-gauge-fill'); gf.style.width = (this.combo % COMBO_ATTACK) / COMBO_ATTACK * 100 + '%'; g.appendChild(gf);
-        side.append(el('div', '', `내 공격 ${this.dmg} · 방해 공격까지 ${COMBO_ATTACK - (this.combo % COMBO_ATTACK)}단어`), g);
+      if (info.mode === 'race') this.renderRaceSide(side, info, ps);
+      else this.renderRaidSide(side, info, ps, myTeam);
+    },
+    // 레이스: 친구들과 함께 달리는 작은 트랙 (1~3위 + 내 앞뒤 친구)
+    renderRaceSide(side, info, ps) {
+      const total = info.words.reduce((s, x) => s + jamoLen(x), 0) || 1;
+      const mine = this.jamo + this.partial();
+      const list = ps.map(p => p.id === uid ? { ...p, jamo: mine, done: this.idx } : p);
+      const ranked = raceRank(list);
+      const meIdx = ranked.findIndex(p => p.id === uid);
+      side.append(el('div', 'ls-big', `${meIdx + 1 || '-'}위 / ${ps.length}명`));
+      const ahead = meIdx > 0 ? ranked[meIdx - 1] : null;
+      if (ahead) {
+        const gap = Math.max(1, (ahead.done || 0) - this.idx);
+        side.append(el('div', 'ls-sub', `앞의 ${ahead.name || '친구'}까지 ${(ahead.done || 0) > this.idx ? gap + '단어' : '조금만 더!'} 💨`));
+      } else if (ps.length > 1) side.append(el('div', 'ls-sub', '내가 1등! 계속 달려요 🔥'));
+      const show = new Set([0, 1, 2, meIdx - 1, meIdx, meIdx + 1].filter(i => i >= 0 && i < ranked.length));
+      const track = el('div', 'ls-track');
+      let prev = -1;
+      for (const i of [...show].sort((a, b) => a - b)) {
+        if (prev >= 0 && i > prev + 1) track.appendChild(el('div', 'ls-gap', '⋮'));
+        prev = i;
+        const p = ranked[i];
+        const pct = p.finishedAt ? 100 : Math.min(100, (p.jamo || 0) / total * 100);
+        const row = el('div', 'ls-lane' + (p.id === uid ? ' me' : '') + (i < 3 ? ' top' + (i + 1) : ''));
+        const lane = el('div', 'ls-lane-track');
+        const fill = el('div', 'ls-lane-fill'); fill.style.width = pct + '%';
+        const dot = el('img', 'ls-runner'); dot.src = 'img/mascot.webp'; dot.alt = ''; dot.style.left = `calc(${pct}% - ${pct * 0.26}px)`;
+        lane.append(fill, dot);
+        row.append(el('span', 'ls-rank', String(i + 1)), el('span', 'ls-name', p.id === uid ? `${p.name || '나'} (나)` : p.name || ''), lane,
+          el('span', 'ls-done', p.finishedAt ? '🏁' : `${p.done || 0}/${info.words.length}`));
+        track.appendChild(row);
       }
+      side.appendChild(track);
+    },
+    // 레이드: 팀별 보스 체력 + 우리 팀 공격 순위 + 최근 방해 공격
+    renderRaidSide(side, info, ps, myTeam) {
+      const rs = raidState(info, ps, this.events);
+      const teams = Object.values(rs).sort((a, b) => a.pct - b.pct);
+      teams.forEach((t, i) => {
+        const isMine = myTeam && t.team.id === myTeam.id;
+        const r = el('div', 'ls-team' + (isMine ? ' mine' : ''));
+        r.style.setProperty('--tc', t.team.color);
+        const bar = el('div', 'ls-bar'); const f = el('div', 'ls-bar-fill'); f.style.width = (t.pct * 100) + '%'; bar.appendChild(f);
+        bar.appendChild(el('span', 'ls-bar-text', t.hp <= 0 ? '처치! 💥' : `👾 보스 체력 ${t.hp}${t.shield ? ` (🛡️+${t.shield})` : ''}`));
+        r.append(el('span', '', `${i + 1}. ${t.team.name}${isMine ? ' (우리)' : ''}`), bar);
+        side.appendChild(r);
+      });
+      const g = el('div', 'ls-gauge'); const gf = el('div', 'ls-gauge-fill'); gf.style.width = (this.combo % COMBO_ATTACK) / COMBO_ATTACK * 100 + '%'; g.appendChild(gf);
+      side.append(el('div', 'ls-sub', `내 공격 ${this.dmg} · 방해 공격까지 ${COMBO_ATTACK - (this.combo % COMBO_ATTACK)}단어`), g);
+      const cols = el('div', 'ls-cols');
+      if (myTeam && rs[myTeam.id]) {
+        const box = el('div', 'ls-mini'); box.style.setProperty('--tc', myTeam.color);
+        box.appendChild(el('b', '', `⚔️ 우리 팀 공격 순위`));
+        const ol = el('ol');
+        [...rs[myTeam.id].members].map(p => p.id === uid ? { ...p, dmg: this.dmg } : p)
+          .sort((a, b) => (b.dmg || 0) - (a.dmg || 0)).slice(0, 6).forEach(p => {
+            const li = el('li', p.id === uid ? 'me' : ''); li.append(el('span', '', p.name || ''), el('b', '', String(p.dmg || 0))); ol.appendChild(li);
+          });
+        box.appendChild(ol); cols.appendChild(box);
+      }
+      const feed = el('div', 'ls-mini');
+      feed.appendChild(el('b', '', '⚡ 최근 방해 공격'));
+      const evs = arr(this.events).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 4);
+      if (!evs.length) feed.appendChild(el('div', 'ls-sub', '아직 없어요'));
+      evs.forEach(e => {
+        const from = teamOf(e.fromTeam), to = teamOf(e.to);
+        const hit = myTeam && e.to === myTeam.id;
+        feed.appendChild(el('div', 'ls-ev' + (hit ? ' hit' : ''), `${e.fromName}(${from ? from.name.replace(' 팀', '') : ''}) → ${to ? to.name : ''} ${e.type === 'fog' ? '🌫️' : '🛡️'}`));
+      });
+      cols.appendChild(feed);
+      side.appendChild(cols);
     },
     renderEnd(ps, waiting) {
       const box = $('lsEnd');
