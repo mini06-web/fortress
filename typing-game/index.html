@@ -784,9 +784,14 @@ const WordBank = {
  * ================================================================ */
 const DIFFICULTY = {
   // fastCPM: 이 타수 이상으로 단어를 완성하면 "빠른 입력" 보너스 (데미지 2배)
-  easy:   { spawnBase: 3.2, spawnMin: 1.4, spawnRamp: 0.015, speedMult: 0.75, speedRamp: 0.002, longRamp: 0.004, bossFirst: 120, bossNext: 100, fastCPM: 220 },
-  normal: { spawnBase: 2.4, spawnMin: 0.8, spawnRamp: 0.02,  speedMult: 1,    speedRamp: 0.004, longRamp: 0.006, bossFirst: 90,  bossNext: 75,  fastCPM: 280 },
-  hard:   { spawnBase: 1.8, spawnMin: 0.6, spawnRamp: 0.025, speedMult: 1.25, speedRamp: 0.006, longRamp: 0.008, bossFirst: 75,  bossNext: 60,  fastCPM: 340 }
+  // oneHit: 모든 몬스터가 단어 하나만 치면 사라짐 (여러 번 쳐야 하는 탱커·엘리트 없음)
+  // rushCount / rushEvery: 몬스터 무리 러시 마릿수 / 간격(초)
+  easy:   { spawnBase: 4.2, spawnMin: 2.2, spawnRamp: 0.01,  speedMult: 0.55, speedRamp: 0.0012, longRamp: 0.002, bossFirst: 150, bossNext: 120, fastCPM: 180,
+            oneHit: true, rushCount: 4, rushEvery: 60 },
+  normal: { spawnBase: 2.4, spawnMin: 0.8, spawnRamp: 0.02,  speedMult: 1,    speedRamp: 0.004, longRamp: 0.006, bossFirst: 90,  bossNext: 75,  fastCPM: 280,
+            oneHit: false, rushCount: 7, rushEvery: 45 },
+  hard:   { spawnBase: 1.8, spawnMin: 0.6, spawnRamp: 0.025, speedMult: 1.25, speedRamp: 0.006, longRamp: 0.008, bossFirst: 75,  bossNext: 60,  fastCPM: 340,
+            oneHit: false, rushCount: 7, rushEvery: 45 }
 };
 
 /* ================================================================
@@ -976,7 +981,7 @@ const Game = {
     this.frostRadius = 0; this.stormLevel = 0; this.stormTimer = 16;
     this.pierceLen = 0; this.boomerangs = 0;
     this.regenOn = false; this.regenTimer = 25;
-    this.rushTimer = 40; this.rushPending = 0;
+    this.rushTimer = this.diff.rushEvery - 5; this.rushPending = 0;
     this.feverGlow = 0;
     this.typedJamo = 0; this.typeTime = 0; this.wordsDone = 0; this.missCount = 0;
     this.player = { x: innerWidth / 2, y: innerHeight / 2, hp: 5, maxHp: 5 };
@@ -1041,7 +1046,7 @@ const Game = {
       : ['dot', 'triangle'][Math.floor(Math.random() * 2)];
 
     // 체력: 잡몹 1 / 탱커(긴 단어) 2 / 엘리트 3 — 빠른 타이핑은 데미지 2로 보상
-    const hp = isElite ? 3 : useLong ? 2 : 1;
+    const hp = this.diff.oneHit ? 1 : isElite ? 3 : useLong ? 2 : 1;
     this.enemies.push({
       word, jamo: Hangul.decompose(word),
       x: pos.x, y: pos.y, shape, move,
@@ -1280,7 +1285,7 @@ const Game = {
             x: b.x + (i ? 80 : -80), y: b.y, shape: 'elite', move: 'straight',
             speed: 30 * this.diff.speedMult, radius: 17,
             wobble: Math.random() * Math.PI * 2, t: 0, frozenT: 0, shootT: 99,
-            hp: 3, maxHp: 3, isElite: true, useLong: true
+            hp: this.diff.oneHit ? 1 : 3, maxHp: this.diff.oneHit ? 1 : 3, isElite: true, useLong: true
           });
         }
         this.effects.push({ type: 'infoText', text: '보스가 분열했습니다!', life: 1.5 });
@@ -1597,12 +1602,12 @@ const Game = {
       this.rushSide = Math.floor(Math.random() * 4);
       this.effects.push({ type: 'infoText', text: '몬스터 무리가 몰려옵니다!', life: 1.5 });
       Sound.bossHit();
-      this.rushTimer = 45;
+      this.rushTimer = this.diff.rushEvery;
     }
     if (this.rushPending > 0) {
       this.rushPending -= dt;
       if (this.rushPending <= 0) {
-        for (let i = 0; i < 7; i++) this.spawnEnemy(this.rushSide);
+        for (let i = 0; i < this.diff.rushCount; i++) this.spawnEnemy(this.rushSide);
       }
     }
 
