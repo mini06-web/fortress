@@ -7,6 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23e9e6df'/%3E%3Cpath d='M32 15 L51 49 L13 49 Z' fill='%23a04a4a'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="live.css">
 <style>
   :root {
     --bg: #eef5fb;         /* 하늘색 배경 */
@@ -342,6 +343,10 @@
     <button class="btn sub mini" id="boardBtn">우리 반 순위판</button>
   </div>
   <div id="needNameMsg">이름을 먼저 넣어 주세요! 이름을 넣어야 우리 반 순위에 기록돼요.</div>
+  <div id="liveJoin">
+    <div id="liveJoinText"></div>
+    <button class="btn primary big" id="liveJoinBtn">참가하기</button>
+  </div>
   <div id="classSets">
     <div class="label">우리 반 단어장</div>
     <div class="btn-row" id="classSetBtns"></div>
@@ -460,14 +465,34 @@
       <div id="todayModes"></div>
     </div>
 
+    <div class="ed-title">⑥ 실시간 대결 (파이어베이스)</div>
+    <small>타자 레이스(개인전)와 협동 보스 레이드(팀전)를 실시간으로 해요. 파이어베이스 설정을 한 번 붙여 넣고 배포하면 돼요.
+      <a href="#" id="fbGuideBtn">설정 방법 보기</a></small>
+    <div id="fbGuideBox" style="display:none; flex-direction:column; gap:8px;">
+      <small>1) <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase 콘솔</a>에서 [프로젝트 만들기] (이름 예: typing-class · 애널리틱스는 꺼도 돼요)<br>
+        2) 왼쪽 [빌드 → Authentication] → [시작하기] → 로그인 방법에서 <b>익명</b>을 <b>사용 설정</b><br>
+        3) [빌드 → Realtime Database] → [데이터베이스 만들기] → 위치 <b>싱가포르(asia-southeast1)</b> → <b>잠금 모드</b>로 시작<br>
+        4) Realtime Database의 <b>[규칙]</b> 탭에 아래 규칙을 통째로 붙여 넣고 [게시]<br>
+        5) 톱니바퀴 [프로젝트 설정] → 아래쪽 [내 앱]에서 웹(&lt;/&gt;) 앱 등록 → 나오는 <b>firebaseConfig</b> 부분을 복사해 아래 칸에 붙여 넣기<br>
+        6) [연결 확인] → [학생들에게 배포하기] → [실시간 대결 열기]</small>
+      <textarea id="fbRules" readonly></textarea>
+      <div class="btn-row"><button class="btn sub mini" id="copyRulesBtn">규칙 복사</button></div>
+    </div>
+    <textarea id="setFirebase" placeholder='firebaseConfig를 붙여 넣으세요&#10;예) apiKey: "AIza…", authDomain: "…", databaseURL: "https://…firebasedatabase.app", projectId: "…", appId: "…"' style="min-height:90px; font-size:13px;"></textarea>
     <div class="btn-row">
-      <button class="btn primary" id="publishBtn">학생들에게 배포하기 (③ + ④ + ⑤)</button>
+      <button class="btn sub" id="testFirebaseBtn">연결 확인</button>
+      <button class="btn primary" id="openLiveBtn">🏁 실시간 대결 열기 (교실 TV 화면)</button>
+    </div>
+    <div class="msg" id="fbMsg"></div>
+
+    <div class="btn-row">
+      <button class="btn primary" id="publishBtn">학생들에게 배포하기 (③ ~ ⑥)</button>
     </div>
     <div class="msg" id="publishMsg"></div>
     <small>배포하면 1~2분 뒤 모든 학생의 시작 화면에 반영돼요. (학생은 새로고침)
       · <a href="#" id="deployDownloadBtn">파일로 내려받기</a></small>
 
-    <div class="ed-title">⑥ 관리자</div>
+    <div class="ed-title">⑦ 관리자</div>
     <div class="ed-row">
       <input type="password" id="newPw" class="ed-input" placeholder="새 비밀번호 (8자 이상)" autocomplete="new-password">
       <button class="btn sub" id="changePwBtn">비밀번호 바꾸기</button>
@@ -548,6 +573,32 @@
     <button class="btn sub mini" id="prRestart">새 문장으로 처음부터</button>
     <button class="btn sub mini" id="prExit">처음 화면으로 (Esc)</button>
   </div>
+</div>
+
+<!-- 실시간 대결: 선생님(교실 TV) 화면 -->
+<div id="liveHost" class="overlay hidden"><div id="lhView"></div></div>
+
+<!-- 실시간 대결: 학생 화면 -->
+<div id="liveScreen" class="overlay hidden">
+  <div class="ls-top">
+    <span id="lsHead"></span>
+    <b id="lsWho"></b>
+    <button class="btn sub mini" id="lsLeave">나가기</button>
+  </div>
+  <div id="lsWait" class="ls-card"><img class="mascot" src="img/mascot.webp" alt=""><div id="lsWaitText" class="ls-big"></div></div>
+  <div id="lsCount" class="ls-count hidden"></div>
+  <div id="lsPlay" class="hidden">
+    <div class="ls-clock" id="lsClock"></div>
+    <div class="ls-card">
+      <div id="lsWord"></div>
+      <input id="lsInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="단어를 치고 띄어쓰기(또는 Enter)">
+      <div id="lsNext"></div>
+      <div id="lsStat"></div>
+    </div>
+    <div id="lsSide" class="ls-card"></div>
+  </div>
+  <div id="lsEnd" class="ls-card hidden"></div>
+  <div id="lsToast"></div>
 </div>
 
 <!-- 우리 반 순위판 -->
@@ -3154,6 +3205,7 @@ function renderClassSets() {
     renderClassSets();
     ClassSettings.apply();
     Scores.flushPending();
+    if (typeof Live !== 'undefined') Live.watchCurrent();
     if (wordEditor.classList.contains('open')) { Deploy.render(); ClassSettings.fillForm(); }
   };
   document.head.appendChild(s);
@@ -3221,7 +3273,7 @@ const Admin = {
     return res;
   },
   explain(res) {
-    if (res.status === 401) return 'GitHub 토큰이 만료되었거나 올바르지 않아요. 맨 아래 ⑥ 관리자의 [GitHub 토큰 새로 넣기]를 눌러 새 토큰을 넣어 주세요. (만료 기간은 가장 길게)';
+    if (res.status === 401) return 'GitHub 토큰이 만료되었거나 올바르지 않아요. 맨 아래 ⑦ 관리자의 [GitHub 토큰 새로 넣기]를 눌러 새 토큰을 넣어 주세요. (만료 기간은 가장 길게)';
     if (res.status === 403) return '토큰에 쓰기 권한이 없어요. 토큰의 Contents 권한을 Read and write로 만들어 주세요.';
     if (res.status === 404) return '저장소를 찾을 수 없어요. 아이디·저장소 이름과 토큰의 저장소 선택을 확인해 주세요.';
     return `GitHub 오류 (${res.status})가 났어요. 잠시 뒤 다시 해 주세요.`;
@@ -3352,9 +3404,19 @@ function requireName() {
   return false;
 }
 
+// 파이어베이스 콘솔에서 복사한 firebaseConfig(자바스크립트 모양 그대로)에서 필요한 값만 뽑기
+function parseFirebaseConfig(text) {
+  const out = {};
+  for (const k of ['apiKey', 'authDomain', 'databaseURL', 'projectId', 'storageBucket', 'messagingSenderId', 'appId']) {
+    const m = String(text || '').match(new RegExp(`["']?${k}["']?\\s*:\\s*["']([^"']+)["']`));
+    if (m) out[k] = m[1].trim();
+  }
+  return out.apiKey && out.databaseURL ? out : null;
+}
+
 // ── 우리 반 학습 설정 (배포 파일의 settings) ──
 const ClassSettings = {
-  defaults: { diff: 'normal', kbd: true, meaning: true, lock: false, scoreUrl: '', needName: false, today: null, koSet: '', enSet: '' },
+  defaults: { diff: 'normal', kbd: true, meaning: true, lock: false, scoreUrl: '', needName: false, today: null, koSet: '', enSet: '', firebase: null },
   current() { return { ...this.defaults, ...(window.CLASS_WORDSETS.settings || {}) }; },
   // 한글 낱말 / 영어 단어 버튼에 쓸 단어장 고르기 (③ 배포 목록 기준, 비우면 기본 낱말)
   renderSetSelects(st) {
@@ -3387,6 +3449,7 @@ const ClassSettings = {
     document.getElementById('setScoreUrl').value = st.scoreUrl || '';
     document.getElementById('setNeedName').checked = !!st.needName;
     this.renderSetSelects(st);
+    document.getElementById('setFirebase').value = st.firebase ? Object.entries(st.firebase).map(([k, v]) => `${k}: "${v}"`).join(',\n') : '';
     document.getElementById('todayDate').value = (st.today && st.today.date) || '';
     TodayPlan.renderForm(st.today ? st.today.modes : null);
   },
@@ -3400,7 +3463,8 @@ const ClassSettings = {
       needName: document.getElementById('setNeedName').checked,
       koSet: document.getElementById('setKoSet').value,
       enSet: document.getElementById('setEnSet').value,
-      today: TodayPlan.readForm()
+      today: TodayPlan.readForm(),
+      firebase: parseFirebaseConfig(document.getElementById('setFirebase').value)
     };
   },
   // 잠금이면 선생님 설정으로 고정하고 학생용 버튼을 숨김, 아니면 처음 한 번만 기본값으로
@@ -3507,6 +3571,44 @@ document.getElementById('renewTokenBtn').addEventListener('click', () => {
   TeacherMenu.show('setup');
   gate.scrollIntoView({ block: 'start' });
   document.getElementById('cfgToken').focus();
+});
+document.getElementById('fbGuideBtn').addEventListener('click', async e => {
+  e.preventDefault();
+  const box = document.getElementById('fbGuideBox');
+  box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+  const ta = document.getElementById('fbRules');
+  if (!ta.value) {
+    try { ta.value = await (await fetch('firebase-rules.json')).text(); }
+    catch (err) { ta.value = '규칙을 불러오지 못했어요. 저장소의 typing-game/firebase-rules.json 내용을 복사해 주세요.'; }
+  }
+});
+document.getElementById('copyRulesBtn').addEventListener('click', () => {
+  const ta = document.getElementById('fbRules');
+  ta.select();
+  try { navigator.clipboard.writeText(ta.value); } catch (e) { /* 선택된 상태라 수동 복사 가능 */ }
+});
+document.getElementById('testFirebaseBtn').addEventListener('click', async () => {
+  const msg = document.getElementById('fbMsg');
+  const cfg = parseFirebaseConfig(document.getElementById('setFirebase').value);
+  if (!cfg) return showMsg(msg, 'apiKey와 databaseURL이 보이지 않아요. Realtime Database를 먼저 만든 뒤 firebaseConfig를 다시 복사해 주세요.', 'err');
+  showMsg(msg, '연결하는 중…');
+  try {
+    await Live.testConfig(cfg);
+    showMsg(msg, '연결 성공! [학생들에게 배포하기]를 누르면 학생 화면에도 적용돼요.', 'ok');
+  } catch (e) {
+    const t = String(e && (e.code || e.message) || e);
+    showMsg(msg, /admin-restricted|operation-not-allowed/.test(t) ? '익명 로그인이 꺼져 있어요. Authentication → 로그인 방법 → 익명을 사용 설정해 주세요.'
+      : /permission|PERMISSION/.test(t) ? '데이터베이스 규칙이 막고 있어요. [규칙] 탭에 안내한 규칙을 붙여 넣고 게시해 주세요.'
+      : '연결하지 못했어요: ' + t, 'err');
+  }
+});
+document.getElementById('openLiveBtn').addEventListener('click', () => {
+  if (!Live.config()) {
+    const cfg = parseFirebaseConfig(document.getElementById('setFirebase').value);
+    if (!cfg) return showMsg(document.getElementById('fbMsg'), '먼저 파이어베이스 설정을 붙여 넣고 [학생들에게 배포하기]를 눌러 주세요.', 'err');
+    window.CLASS_WORDSETS.settings = { ...(window.CLASS_WORDSETS.settings || {}), firebase: cfg };   // 배포 전 미리 써 보기
+  }
+  Live.openHost();
 });
 document.getElementById('publishBtn').addEventListener('click', () => Deploy.publish());
 document.getElementById('changePwBtn').addEventListener('click', async () => {
@@ -3855,6 +3957,7 @@ document.getElementById('testScoreBtn').addEventListener('click', async () => {
 });
 </script>
 <script src="practice.js"></script>
+<script src="live.js"></script>
 
 </body>
 </html>

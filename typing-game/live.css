@@ -1,0 +1,134 @@
+/* 실시간 대결 화면 — 선생님 TV(#liveHost) · 학생(#liveScreen) · 시작 화면 참가 버튼 */
+
+/* ── 시작 화면: 방이 열려 있으면 [참가하기]만 ── */
+#liveJoin { display: none; flex-direction: column; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.9);
+            border: 2px solid var(--green); border-radius: 12px; padding: 16px 24px; }
+#liveJoin.show { display: flex; }
+#liveJoinText { font-size: 18px; font-weight: 800; color: var(--ink); text-align: center; }
+.btn.big { font-size: 20px; padding: 16px 40px; }
+#startScreen.live-open [data-mode], #startScreen.live-open #practiceBtn, #startScreen.live-open #classSets,
+#startScreen.live-open #diffRow, #startScreen.live-open #kbdBtn, #startScreen.live-open #meaningBtn,
+#startScreen.live-open #todayNote, #startScreen.live-open #lockNote { display: none !important; }
+#startScreen.live-open #nameRow { display: flex !important; }
+
+/* ── 선생님 TV 화면 ── */
+#liveHost { z-index: 20; background: rgba(238, 245, 251, 0.96); justify-content: flex-start; padding: 14px 20px; }
+#lhView { width: 100%; max-width: 1500px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.lh-card { width: min(560px, 100%); background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.lh-card h2 { font-size: 24px; text-align: center; }
+.lh-row { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+.lh-row select { font-family: inherit; font-size: 15px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
+.lh-setup { padding-top: 40px; }
+
+.lh-top { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px;
+          background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; }
+.lh-code { display: flex; flex-direction: column; align-items: center; line-height: 1; }
+.lh-code small { font-size: 12px; color: var(--sub); font-weight: 700; }
+.lh-code b { font-size: 44px; font-weight: 900; color: var(--accent); letter-spacing: 4px; font-variant-numeric: tabular-nums; }
+.lh-title { display: flex; flex-direction: column; gap: 2px; }
+.lh-title b { font-size: 26px; }
+.lh-title span { color: var(--sub); font-weight: 600; }
+.lh-clock { font-size: 44px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--ink); }
+.lh-body { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.lh-bar { margin-top: 4px; }
+.lh-save { font-size: 14px; color: var(--sub); font-weight: 700; }
+
+/* 대기실 */
+.lh-lobby { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.lh-join { font-size: 30px; font-weight: 900; }
+.lh-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 1200px; }
+.lh-chip { font-family: inherit; font-size: 20px; font-weight: 800; padding: 10px 18px; border-radius: 999px; border: 2px solid var(--line);
+           background: #fff; color: var(--ink); cursor: pointer; animation: pop 0.3s ease-out; }
+.lh-chip.off { opacity: 0.4; }
+@keyframes pop { from { transform: scale(0.6); opacity: 0; } }
+.lh-legend { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; font-size: 18px; font-weight: 800; }
+.lh-legend .sub { color: var(--sub); font-size: 14px; font-weight: 600; }
+.lh-empty { color: var(--sub); font-size: 18px; padding: 20px; }
+
+/* 3·2·1 */
+.lh-count, .ls-count { font-size: min(40vh, 320px); font-weight: 900; color: var(--accent); line-height: 1; animation: beat 1s ease-out infinite; }
+@keyframes beat { 0% { transform: scale(1.25); opacity: 0.6; } 30% { transform: scale(1); opacity: 1; } }
+
+/* 타자 레이스 트랙 */
+.lh-lanes { width: 100%; display: flex; flex-direction: column; gap: 3px; }
+.lh-lane { display: grid; grid-template-columns: 44px 150px 1fr 140px; align-items: center; gap: 10px; height: var(--lane, 40px);
+           background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
+.lh-lane.off { opacity: 0.45; }
+.lh-rank { font-size: calc(var(--lane) * 0.5); font-weight: 900; color: var(--sub); text-align: center; font-variant-numeric: tabular-nums; }
+.lh-lane.top1 .lh-rank { color: #d99a00; } .lh-lane.top2 .lh-rank { color: #8a96a8; } .lh-lane.top3 .lh-rank { color: #b0703c; }
+.lh-name { font-size: calc(var(--lane) * 0.45); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lh-track { position: relative; height: 100%; border-left: 2px dashed var(--line); border-right: 3px solid var(--accent); }
+.lh-fill { position: absolute; left: 0; top: 50%; height: 6px; transform: translateY(-50%); background: linear-gradient(90deg, #bfe3c1, var(--green)); border-radius: 3px; transition: width 0.4s; }
+.lh-runner { position: absolute; top: 0; height: 100%; width: auto; aspect-ratio: 1; transition: left 0.4s; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.15)); }
+.lh-flag { position: absolute; right: -4px; top: 50%; transform: translate(100%, -50%); font-size: calc(var(--lane) * 0.5); }
+.lh-cpm { font-size: calc(var(--lane) * 0.36); font-weight: 700; color: var(--sub); text-align: right; white-space: nowrap; }
+
+/* 보스 레이드 */
+.lh-raid { width: 100%; display: grid; grid-template-columns: repeat(var(--cols, 2), 1fr); gap: 14px; }
+.lh-team { background: #fff; border: 3px solid var(--tc); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lh-team-name { font-size: 26px; font-weight: 900; color: var(--tc); }
+.lh-boss { font-size: min(16vh, 130px); line-height: 1; animation: wobble 1.6s ease-in-out infinite; }
+.lh-boss.dead { animation: none; }
+@keyframes wobble { 50% { transform: translateY(-6px) rotate(3deg); } }
+.lh-hp { position: relative; width: 100%; height: 30px; background: #eee; border-radius: 15px; overflow: hidden; }
+.lh-hp-fill { height: 100%; background: linear-gradient(90deg, #ff8a8a, #e5484d); transition: width 0.4s; }
+.lh-hp span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; }
+.lh-members { width: 100%; list-style: none; columns: 2; column-gap: 12px; font-size: 15px; }
+.lh-members li { display: flex; justify-content: space-between; padding: 2px 4px; break-inside: avoid; }
+.lh-members li.off { opacity: 0.45; }
+.lh-members b { font-variant-numeric: tabular-nums; color: var(--tc); }
+.lh-feed { font-size: 16px; font-weight: 700; color: var(--ink); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+
+/* 시상대 */
+.lh-podium { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.lh-win { font-size: 46px; font-weight: 900; animation: pop 0.5s ease-out; }
+.lh-sub { font-size: 20px; font-weight: 800; color: var(--sub); }
+.lh-stand { display: flex; align-items: flex-end; gap: 12px; }
+.lh-step { display: flex; flex-direction: column; align-items: center; width: 210px; gap: 4px; }
+.lh-step img { width: 90px; animation: bob 2.6s ease-in-out infinite; }
+.lh-step.s1 img { width: 120px; }
+.lh-step b { font-size: 26px; font-weight: 900; text-align: center; }
+.lh-step small { font-size: 15px; color: var(--sub); font-weight: 700; }
+.lh-block { width: 100%; display: flex; align-items: center; justify-content: center; font-size: 44px; font-weight: 900; color: #fff; border-radius: 10px 10px 0 0; }
+.lh-step.s1 .lh-block { height: 150px; background: #e0b100; }
+.lh-step.s2 .lh-block { height: 105px; background: #9aa6b8; }
+.lh-step.s3 .lh-block { height: 75px; background: #c08048; }
+.lh-rest { font-size: 18px; font-weight: 700; color: var(--ink); text-align: center; max-width: 1100px; line-height: 1.8; }
+
+/* ── 학생 대결 화면 ── */
+#liveScreen { z-index: 15; background: rgba(238, 245, 251, 0.93); justify-content: flex-start; padding-top: 16px; gap: 14px; }
+.ls-top { width: min(900px, 100%); display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--sub); font-weight: 700; }
+.ls-top #lsHead { flex: 1; }
+.ls-top b { font-size: 18px; }
+.ls-card { width: min(900px, 100%); background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.ls-big { font-size: 28px; font-weight: 900; text-align: center; }
+.ls-sub { color: var(--sub); font-weight: 700; }
+#lsPlay { width: min(900px, 100%); display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.ls-clock { font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; }
+#lsWord { font-size: 52px; font-weight: 900; letter-spacing: 1px; color: var(--sub); min-height: 64px; text-align: center; word-break: keep-all; }
+#lsWord span.ok { color: var(--green); }
+#lsWord.fog { color: #8a96a8; filter: blur(0.5px); }
+#lsWord.fog::before { content: '🌫️ '; }
+#lsInput { width: min(560px, 100%); font-family: inherit; font-size: 30px; font-weight: 700; text-align: center; padding: 12px; border: 3px solid var(--line); border-radius: 10px; outline: none; background: #fff; color: var(--ink); }
+#lsInput:focus { border-color: var(--accent2); }
+#lsInput.bad { border-color: var(--accent); background: #fff2f7; }
+#lsInput.shake { animation: shake 0.3s; }
+@keyframes shake { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+#lsNext { font-size: 18px; color: var(--sub); font-weight: 600; min-height: 24px; }
+#lsStat { font-size: 16px; font-weight: 800; color: var(--accent2); }
+.ls-bar { width: 100%; height: 18px; background: #eee; border-radius: 9px; overflow: hidden; }
+.ls-bar-fill { height: 100%; background: var(--tc, var(--green)); transition: width 0.3s; }
+.ls-team { width: 100%; display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 10px; font-weight: 800; color: var(--tc); }
+.ls-team.mine { font-size: 17px; }
+.ls-team.mine .ls-bar { height: 24px; outline: 3px solid var(--tc); }
+.ls-gauge { width: 100%; height: 12px; background: #eee; border-radius: 6px; overflow: hidden; }
+.ls-gauge-fill { height: 100%; background: linear-gradient(90deg, #ffd36b, var(--accent)); transition: width 0.2s; }
+#lsToast { position: fixed; left: 50%; top: 80px; transform: translate(-50%, -20px); opacity: 0; pointer-events: none; transition: all 0.25s;
+           background: var(--ink); color: #fff; font-weight: 800; font-size: 18px; padding: 12px 22px; border-radius: 999px; z-index: 30; }
+#lsToast.show { opacity: 1; transform: translate(-50%, 0); }
+#liveScreen .hidden { display: none !important; }
+@media (max-width: 700px) {
+  .lh-lane { grid-template-columns: 30px 90px 1fr 70px; }
+  .lh-raid { grid-template-columns: 1fr; }
+  #lsWord { font-size: 36px; }
+}
