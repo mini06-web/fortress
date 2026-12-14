@@ -21,6 +21,8 @@ const Live = (() => {
   const SHIELD_RATE = 0.04;        // 방패: 상대 보스 체력의 4% 회복
   const FOG_MS = 4000;             // 안개: 4초 동안 단어가 초성으로만 보임
   const ROOM_TTL = 3 * 3600 * 1000;
+  const HOST_GRACE = 60 * 1000;   // 선생님 화면이 꺼진 뒤 학생 화면에서 방을 거두기까지
+  const RULES_OLD_MSG = '파이어베이스 보안 규칙이 예전 것이에요. 선생님 메뉴 ⑥ [규칙 복사] → Realtime Database [규칙] 탭에 다시 붙여 넣고 [게시]해 주세요.';
   const MODE_NAME = { race: '타자 레이스', raid: '협동 보스 레이드' };
 
   let app = null, db = null, uid = null, offset = 0;
@@ -52,7 +54,7 @@ const Live = (() => {
   }
   async function connect(cfg = config(), name = 'live') {
     if (name === 'live' && db) return db;
-    if (!cfg) throw new Error('실시간 대결 설정이 아직 없어요. 선생님 메뉴 ⑦에서 파이어베이스를 연결해 주세요.');
+    if (!cfg) throw new Error('실시간 대결 설정이 아직 없어요. 선생님 메뉴 ⑥에서 파이어베이스를 연결해 주세요.');
     await loadSdk();
     const a = firebase.apps.find(x => x.name === name) || firebase.initializeApp(cfg, name);
     const cred = await a.auth().signInAnonymously();
@@ -66,6 +68,7 @@ const Live = (() => {
     const t = await connect(cfg, 'live-test-' + Date.now());
     try {
       await t.db.ref('current').once('value');
+      await t.db.ref('rulesV2').once('value').catch(() => { throw new Error('RULES_OLD'); });
       const code = 'test' + Math.floor(Math.random() * 1e6);
       await t.db.ref(`rooms/${code}/info`).set({ host: t.uid, status: 'test', createdAt: firebase.database.ServerValue.TIMESTAMP });
       await t.db.ref(`rooms/${code}`).remove();
@@ -150,13 +153,57 @@ const Live = (() => {
       document.getElementById('adminGate').classList.remove('open');
       startScreen.classList.add('hidden');
       box.classList.remove('hidden');
-      // 이 컴퓨터가 연 방이 아직 있으면 이어서
+      await this.checkOpenRoom();
+    },
+    // 이미 열린 방이 있으면: 이 컴퓨터 것이면 바로 이어서, 다른 컴퓨터 것이면 이어받기/닫기 선택
+    async checkOpenRoom() {
+      const rulesOk = await db.ref('rulesV2').once('value').then(() => true, () => false);
       const cur = (await db.ref('current').once('value')).val();
-      if (cur && cur.host === uid && now() - (cur.at || 0) < ROOM_TTL) {
-        const info = (await db.ref(`rooms/${cur.code}/info`).once('value')).val();
-        if (info) { this.watch(cur.code); return; }
+      const info = cur && now() - (cur.at || 0) < ROOM_TTL ? (await db.ref(`rooms/${cur.code}/info`).once('value')).val() : null;
+      if (!info) { this.showSetup(rulesOk ? '' : RULES_OLD_MSG); return; }
+      if (cur.host === uid) { await this.claim(cur.code, info); this.watch(cur.code); return; }
+      this.showOpenRoom(cur, info, rulesOk);
+    },
+    showOpenRoom(cur, info, rulesOk) {
+      this.unwatch();
+      const v = $('lhView'); this.lastKey = ''; this.body = null;
+      v.textContent = '';
+      v.className = 'lh-setup';
+      const card = el('div', 'lh-card');
+      card.append(el('h2', '', `이미 열려 있는 방이 있어요 (방 ${cur.code})`),
+        el('p', 'lh-note', `${MODE_NAME[info.mode] || ''} · ${info.label || ''} · ${DIFF_NAME[info.diff] || ''} · ${info.minutes}분`));
+      const msg = el('div', 'msg');
+      const btns = el('div', 'btn-row');
+      const add = (t, cls, fn) => { const b = el('button', 'btn ' + cls, t); b.addEventListener('click', fn); btns.appendChild(b); return b; };
+      const busy = cur.online === true;
+      if (busy) {
+        card.appendChild(el('p', 'lh-note', '다른 컴퓨터의 선생님 화면이 아직 켜져 있어요. 그 화면에서 [방 닫기]를 누르거나 그 컴퓨터의 창을 닫으면, 1분쯤 뒤 여기서 이어받을 수 있어요.'));
+        add('다시 확인', 'primary', () => this.checkOpenRoom());
+      } else {
+        card.appendChild(el('p', 'lh-note', '방을 만든 선생님 화면이 꺼져 있어요. 이 화면에서 이어서 진행하거나, 방을 닫고 새로 만들 수 있어요.'));
+        const take = async (then) => {
+          try { await this.claim(cur.code, info); await then(); }
+          catch (e) { showMsg(msg, rulesOk ? '이어받지 못했어요: ' + e.message : RULES_OLD_MSG, 'err'); }
+        };
+        add('▶ 이 방 이어서 진행', 'primary', () => take(async () => this.watch(cur.code)));
+        add('방 닫고 새로 만들기', 'sub', () => take(async () => { await this.removeRoom(cur.code); this.showSetup(); }));
       }
-      this.showSetup();
+      add('닫기', 'sub', () => this.close());
+      card.append(btns, msg);
+      if (!rulesOk) showMsg(msg, RULES_OLD_MSG, 'err');
+      v.appendChild(card);
+    },
+    // 이 컴퓨터를 방 주인으로: 창이 닫히거나 컴퓨터가 꺼지면 자동으로 '꺼짐' 표시 → 학생 화면은 잠시 뒤 원래대로
+    async claim(code, info) {
+      const ref = db.ref('current');
+      await ref.set({ code, host: uid, mode: info.mode, at: TS(), online: true });
+      ref.onDisconnect().update({ online: false, leftAt: TS() });
+      if (info.host !== uid) await db.ref(`rooms/${code}/info/host`).set(uid);
+    },
+    async removeRoom(code) {
+      db.ref('current').onDisconnect().cancel();
+      await db.ref(`rooms/${code}`).remove().catch(() => {});
+      await db.ref('current').remove().catch(() => {});
     },
     close() {
       this.unwatch();
@@ -164,41 +211,81 @@ const Live = (() => {
       startScreen.classList.remove('hidden');
     },
 
-    showSetup() {
+    showSetup(warn) {
       this.unwatch();
       const v = $('lhView'); this.lastKey = ''; this.body = null;
       v.textContent = '';
       v.className = 'lh-setup';
-      const form = el('div', 'lh-card');
-      form.append(el('h2', '', '실시간 대결 방 만들기'));
-      const row = (label, node) => { const r = el('label', 'lh-row'); r.append(el('span', '', label), node); form.appendChild(r); return node; };
-      const sel = (opts, val) => { const s = el('select'); for (const [k, t] of opts) { const o = el('option', '', t); o.value = k; s.appendChild(o); } if (val !== undefined) s.value = val; return s; };
       const last = (() => { try { return JSON.parse(localStorage.getItem('typingLiveLast')) || {}; } catch (e) { return {}; } })();
-      const mode = row('경기 방식', sel([['race', '🏁 타자 레이스 (개인전)'], ['raid', '👾 협동 보스 레이드 (팀전 · 방해 공격)']], last.mode || 'race'));
-      const source = row('단어', sel(sources(), sources().some(s => s[0] === last.source) ? last.source : 'ko'));
-      const diff = row('난이도 (모두 같게)', sel(Object.entries(DIFF_NAME), last.diff || (window.CLASS_WORDSETS.settings || {}).diff || 'easy'));
-      const minutes = row('경기 시간', sel([['2', '2분'], ['3', '3분'], ['5', '5분'], ['7', '7분']], String(last.minutes || 3)));
-      const count = row('레이스 단어 수', sel([['15', '15개'], ['20', '20개'], ['30', '30개'], ['40', '40개']], String(last.count || 20)));
-      const teams = row('팀 수', sel([['2', '2팀'], ['3', '3팀'], ['4', '4팀']], String(last.teams || 2)));
-      const sync = () => {
-        count.parentElement.style.display = mode.value === 'race' ? '' : 'none';
-        teams.parentElement.style.display = mode.value === 'raid' ? '' : 'none';
+      const form = el('div', 'lh-card wide');
+      form.append(el('h2', '', '실시간 대결 방 만들기'));
+      const grid = el('div', 'lh-setup-grid');
+      form.appendChild(grid);
+
+      // 왼쪽: 경기 방식 (큰 카드 두 장)
+      const left = el('div', 'lh-modes');
+      left.appendChild(el('div', 'lh-opt-title', '경기 방식'));
+      let mode = last.mode === 'raid' ? 'raid' : 'race';
+      const modeCards = {};
+      const card = (id, title, desc) => {
+        const b = el('button', 'lh-mode');
+        b.append(el('b', '', title), el('small', '', desc));
+        b.addEventListener('click', () => { mode = id; syncMode(); });
+        modeCards[id] = b; left.appendChild(b);
       };
-      mode.addEventListener('change', sync); sync();
+      card('race', '🏁 타자 레이스 (개인전)', '모두 같은 단어를 같은 순서로 쳐서 먼저 결승선에 닿으면 이겨요. TV에 학생 이름과 진행이 보여요.');
+      card('raid', '👾 협동 보스 레이드 (팀전)', '팀끼리 힘을 모아 보스 체력을 깎아요. 8콤보마다 다른 팀에 안개·방패 방해 공격!');
+      grid.appendChild(left);
+
+      // 오른쪽: 나머지 설정 (버튼으로 한눈에)
+      const right = el('div', 'lh-opts');
+      grid.appendChild(right);
+      const group = (label) => { const g = el('div', 'lh-opt'); g.appendChild(el('div', 'lh-opt-title', label)); right.appendChild(g); return g; };
+      const seg = (label, opts, val) => {
+        const g = group(label); const row = el('div', 'lh-seg'); g.appendChild(row);
+        const st = { value: String(val), g };
+        const btns = opts.map(([k, t]) => {
+          const b = el('button', '', t); b.type = 'button';
+          b.addEventListener('click', () => { st.value = k; paint(); });
+          row.appendChild(b); return [k, b];
+        });
+        const paint = () => btns.forEach(([k, b]) => b.classList.toggle('on', k === st.value));
+        if (!opts.some(o => o[0] === st.value)) st.value = opts[0][0];
+        paint();
+        return st;
+      };
+      const srcs = sources();
+      const sg = group('단어');
+      const source = el('select');
+      for (const [k, t] of srcs) { const o = el('option', '', t); o.value = k; source.appendChild(o); }
+      source.value = srcs.some(x => x[0] === last.source) ? last.source : 'ko';
+      sg.appendChild(source);
+      const diff = seg('난이도 (모두 같게)', Object.entries(DIFF_NAME), last.diff || (window.CLASS_WORDSETS.settings || {}).diff || 'easy');
+      const minutes = seg('경기 시간', [['2', '2분'], ['3', '3분'], ['5', '5분'], ['7', '7분']], last.minutes || 3);
+      const count = seg('레이스 단어 수', [['15', '15개'], ['20', '20개'], ['30', '30개'], ['40', '40개']], last.count || 20);
+      const teams = seg('팀 수', [['2', '2팀'], ['3', '3팀'], ['4', '4팀']], last.teams || 2);
+      const syncMode = () => {
+        for (const id in modeCards) modeCards[id].classList.toggle('on', id === mode);
+        count.g.style.display = mode === 'race' ? '' : 'none';
+        teams.g.style.display = mode === 'raid' ? '' : 'none';
+      };
+      syncMode();
+
       const msg = el('div', 'msg');
-      const go = el('button', 'btn primary', '방 만들기');
+      if (warn) showMsg(msg, warn, 'err');
+      const go = el('button', 'btn primary big', '방 만들기');
       go.addEventListener('click', async () => {
-        const opt = { mode: mode.value, source: source.value, diff: diff.value, minutes: Number(minutes.value), count: Number(count.value), teams: Number(teams.value) };
+        const opt = { mode, source: source.value, diff: diff.value, minutes: Number(minutes.value), count: Number(count.value), teams: Number(teams.value) };
         try { localStorage.setItem('typingLiveLast', JSON.stringify(opt)); } catch (e) { /* 저장 불가 */ }
         go.disabled = true;
         showMsg(msg, '방을 만드는 중…');
-        try { await this.create(opt); } catch (e) { showMsg(msg, e.message, 'err'); go.disabled = false; }
+        try { await this.create(opt); } catch (e) { showMsg(msg, /permission/i.test(e.message) ? RULES_OLD_MSG : e.message, 'err'); go.disabled = false; }
       });
       const back = el('button', 'btn sub', '닫기');
       back.addEventListener('click', () => this.close());
       const btns = el('div', 'btn-row'); btns.append(back, go);
       form.append(btns, msg,
-        el('small', '', '방을 만들면 학생 시작 화면에 [참가하기]만 보여요. 방을 닫으면 원래 화면으로 돌아가요.'));
+        el('small', 'lh-note', '방을 만들면 학생 시작 화면에 [참가하기]만 보여요. 방을 닫거나 이 화면(컴퓨터)을 끄면 1분쯤 뒤 학생 화면이 원래대로 돌아가요.'));
       v.appendChild(form);
     },
 
@@ -217,7 +304,7 @@ const Live = (() => {
         status: 'lobby', round: 1, createdAt: TS()
       };
       await db.ref(`rooms/${code}/info`).set(info);
-      await db.ref('current').set({ code, host: uid, mode: opt.mode, at: TS() });
+      await this.claim(code, info);
       this.watch(code);
     },
 
@@ -366,8 +453,7 @@ const Live = (() => {
       if (!confirm('방을 닫을까요? 학생 화면은 처음 화면으로 돌아가요.')) return;
       const code = this.code;
       this.unwatch();
-      await db.ref('current').remove().catch(() => {});
-      await db.ref(`rooms/${code}`).remove().catch(() => {});
+      await this.removeRoom(code);
       this.code = null; this.info = null; this.players = {}; this.events = {};
       this.showSetup();
     },
@@ -581,13 +667,19 @@ const Live = (() => {
       this.connecting = true;
       connect().then(() => {
         this.curRef = db.ref('current');
-        this.curCb = s => {
-          const c = s.val();
-          this.current = c && now() - (c.at || 0) < ROOM_TTL ? c : null;
-          this.syncStart();
-        };
+        this.curCb = s => { this.rawCurrent = s.val(); this.evalCurrent(); };
         this.curRef.on('value', this.curCb);
+        // 선생님 화면이 꺼진 방은 잠시 기다렸다가 거둠
+        setInterval(() => { if (this.rawCurrent && this.rawCurrent.online === false) this.evalCurrent(); }, 5000);
       }).catch(e => console.warn('실시간 대결 연결 실패', e));
+    },
+    evalCurrent() {
+      const c = this.rawCurrent;
+      const alive = c && now() - (c.at || 0) < ROOM_TTL && !(c.online === false && now() - (c.leftAt || 0) > HOST_GRACE);
+      const next = alive ? c : null;
+      if (JSON.stringify(next) === JSON.stringify(this.current) && this.synced) return;
+      this.current = next; this.synced = true;
+      this.syncStart();
     },
     syncStart() {
       const c = this.current;
@@ -596,7 +688,7 @@ const Live = (() => {
       box.classList.toggle('show', !!c);
       if (c) $('liveJoinText').textContent = `${c.mode === 'raid' ? '👾' : '🏁'} 선생님이 '${MODE_NAME[c.mode] || '실시간 대결'}' 방을 열었어요 (방 ${c.code})`;
       // 경기 중 방이 닫히면 처음 화면으로
-      if (!c && this.code && !$('liveScreen').classList.contains('hidden')) this.leave('선생님이 방을 닫았어요.');
+      if (!c && this.code && !$('liveScreen').classList.contains('hidden')) this.leave('선생님이 방을 닫았거나 선생님 화면이 꺼졌어요.');
     },
 
     async join() {
