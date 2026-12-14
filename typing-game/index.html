@@ -64,6 +64,7 @@
   .btn.en { background: var(--accent2); }
   .btn.en:hover { background: #2459b0; }
   .btn.mini { padding: 6px 12px; font-size: 13px; border-radius: 3px; }
+  .btn .set-sub { display: block; font-size: 12px; font-weight: 600; opacity: 0.9; margin-top: 3px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .btn.diff { padding: 9px 22px; font-size: 15px; }
   .btn.diff.active { border-color: var(--accent); color: var(--accent); background: var(--panel); }
 
@@ -415,11 +416,15 @@
     <div class="ed-title">④ 우리 반 학습 설정</div>
     <div class="set-grid">
       <span>기본 난이도</span>
-      <select id="setDiff"><option value="beginner">왕초보</option><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option></select>
+      <select id="setDiff" style="justify-self:start;"><option value="beginner">왕초보</option><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option></select>
       <span>키보드 안내</span>
       <label><input type="checkbox" id="setKbd"> 켜기</label>
       <span>뜻 보고 치기</span>
       <label><input type="checkbox" id="setMeaning"> 켜기 (뜻이 있는 단어장만)</label>
+      <span>한글 낱말 버튼</span>
+      <select id="setKoSet"></select>
+      <span>영어 단어 버튼</span>
+      <select id="setEnSet"></select>
       <span>학생 설정</span>
       <label><input type="checkbox" id="setLock"> 학생이 바꾸지 못하게 잠그기</label>
       <span>이름</span>
@@ -2532,6 +2537,12 @@ document.querySelectorAll('[data-mode]').forEach(btn => {
       alert('저장된 단어장이 없어요. 먼저 "단어장 만들기"에서 단어를 저장해 주세요!');
       return;
     }
+    const set = ClassSettings.assigned(mode);
+    if (set && WordBank.loadCustom(String(set.words))) {
+      startScreen.classList.add('hidden');
+      Game.start('custom', String(set.name));   // 기록·순위는 그 단어장 이름으로
+      return;
+    }
     startScreen.classList.add('hidden');
     Game.start(mode, mode === 'custom' ? customSetKey() : ({ ko: '한글 낱말', en: '영어 단어' }[mode] || null));
   });
@@ -3027,7 +3038,7 @@ const Deploy = {
     } catch (e) { /* 손상된 값은 무시 */ }
     return (window.CLASS_WORDSETS.sets || []).map(s => ({ name: String(s.name), words: String(s.words) }));
   },
-  save(list) { localStorage.setItem(this.KEY, JSON.stringify(list)); this.render(); TodayPlan.renderForm(); },
+  save(list) { localStorage.setItem(this.KEY, JSON.stringify(list)); this.render(); TodayPlan.renderForm(); ClassSettings.renderSetSelects(); },
 
   render() {
     const wrap = document.getElementById('deployList');
@@ -3343,8 +3354,30 @@ function requireName() {
 
 // ── 우리 반 학습 설정 (배포 파일의 settings) ──
 const ClassSettings = {
-  defaults: { diff: 'normal', kbd: true, meaning: true, lock: false, scoreUrl: '', needName: false, today: null },
+  defaults: { diff: 'normal', kbd: true, meaning: true, lock: false, scoreUrl: '', needName: false, today: null, koSet: '', enSet: '' },
   current() { return { ...this.defaults, ...(window.CLASS_WORDSETS.settings || {}) }; },
+  // 한글 낱말 / 영어 단어 버튼에 쓸 단어장 고르기 (③ 배포 목록 기준, 비우면 기본 낱말)
+  renderSetSelects(st) {
+    for (const [id, key, label] of [['setKoSet', 'koSet', '기본 한글 낱말'], ['setEnSet', 'enSet', '기본 영어 단어']]) {
+      const sel = document.getElementById(id);
+      const cur = st ? (st[key] || '') : sel.value;
+      sel.textContent = '';
+      const names = ['', ...Deploy.load().map(x => String(x.name))];
+      if (cur && !names.includes(cur)) names.push(cur);
+      for (const n of names) {
+        const o = document.createElement('option');
+        o.value = n;
+        o.textContent = n ? `우리 반 단어장 · ${n}` : `${label} (게임에 들어 있는 단어)`;
+        sel.appendChild(o);
+      }
+      sel.value = cur;
+    }
+  },
+  // 버튼에 정해 둔 단어장 (배포된 단어장 중에 있을 때만)
+  assigned(mode) {
+    const name = this.current()[{ ko: 'koSet', en: 'enSet' }[mode]];
+    return name ? (window.CLASS_WORDSETS.sets || []).find(x => x && String(x.name) === name && x.words) || null : null;
+  },
   fillForm() {
     const st = this.current();
     document.getElementById('setDiff').value = st.diff;
@@ -3353,6 +3386,7 @@ const ClassSettings = {
     document.getElementById('setLock').checked = !!st.lock;
     document.getElementById('setScoreUrl').value = st.scoreUrl || '';
     document.getElementById('setNeedName').checked = !!st.needName;
+    this.renderSetSelects(st);
     document.getElementById('todayDate').value = (st.today && st.today.date) || '';
     TodayPlan.renderForm(st.today ? st.today.modes : null);
   },
@@ -3364,6 +3398,8 @@ const ClassSettings = {
       lock: document.getElementById('setLock').checked,
       scoreUrl: document.getElementById('setScoreUrl').value.trim(),
       needName: document.getElementById('setNeedName').checked,
+      koSet: document.getElementById('setKoSet').value,
+      enSet: document.getElementById('setEnSet').value,
       today: TodayPlan.readForm()
     };
   },
@@ -3378,6 +3414,18 @@ const ClassSettings = {
     }
     for (const id of ['diffRow', 'kbdBtn', 'meaningBtn']) document.getElementById(id).classList.toggle('admin-hidden', !!st.lock);
     document.getElementById('lockNote').classList.toggle('show', !!st.lock);
+    for (const mode of ['ko', 'en']) {
+      const b = document.querySelector(`[data-mode="${mode}"]`);
+      const set = this.assigned(mode);
+      b.textContent = mode === 'ko' ? '한글 낱말' : '영어 단어';
+      if (set) {
+        const sub = document.createElement('span');
+        sub.className = 'set-sub';
+        sub.textContent = String(set.name);
+        b.title = String(set.name);
+        b.appendChild(sub);
+      }
+    }
     TodayPlan.apply();
     syncDiffButtons();
     toggleSyncs.forEach(f => f());
