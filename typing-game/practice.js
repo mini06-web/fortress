@@ -246,6 +246,10 @@ const Practice = (() => {
   }
 
   function open() {
+    if (!requireName()) return;
+    // 오늘의 수업에서 한쪽 언어만 허용했으면 그 언어로 시작
+    const plan = TodayPlan.active();
+    if (plan && !plan.modes.includes('pr-' + st.lang)) st.lang = st.lang === 'ko' ? 'en' : 'ko';
     startScreen.classList.add('hidden');
     screen.classList.remove('hidden');
     clearInterval(st.timer);
@@ -279,7 +283,7 @@ const Practice = (() => {
   input.addEventListener('paste', e => e.preventDefault());
   $('prTarget').addEventListener('click', () => input.focus());
 
-  document.querySelectorAll('#prLangRow .btn').forEach(b => b.addEventListener('click', () => begin(b.dataset.lang)));
+  document.querySelectorAll('#prLangRow .btn').forEach(b => b.addEventListener('click', () => { if (TodayPlan.allowed('pr-' + b.dataset.lang)) begin(b.dataset.lang); }));
   $('practiceBtn').addEventListener('click', open);
   $('prRestart').addEventListener('click', () => begin());
   $('prAgain').addEventListener('click', () => begin());

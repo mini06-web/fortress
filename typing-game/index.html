@@ -81,6 +81,13 @@
   .admin-hidden { display: none !important; }
   #lockNote { display: none; font-size: 13px; color: var(--sub); }
   #lockNote.show { display: block; }
+  #todayNote { display: none; font-size: 14px; font-weight: 700; color: var(--accent2); background: rgba(255,255,255,0.85); border: 1.5px solid var(--accent2); border-radius: 999px; padding: 6px 16px; }
+  #todayNote.show { display: block; }
+  .today-off { display: none !important; }
+  #todayModes { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  #needNameMsg { display: none; color: var(--accent); font-size: 14px; font-weight: 700; }
+  #needNameMsg.show { display: block; }
+  #playerName.need { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(217, 67, 127, 0.2); }
   #customWordsInput {
     font-family: inherit; font-size: 15px; font-weight: 500; color: var(--ink);
     width: 100%; height: 140px; resize: vertical;
@@ -291,11 +298,13 @@
     <button class="btn sub mini" id="meaningBtn">뜻 보고 치기: 켬</button>
   </div>
   <div id="lockNote">난이도와 학습 설정은 선생님이 정해 두셨어요.</div>
+  <div id="todayNote"></div>
   <div id="nameRow">
     <span>내 이름</span>
     <input id="playerName" class="ed-input" maxlength="12" placeholder="예: 3번 김민지">
     <button class="btn sub mini" id="boardBtn">우리 반 순위판</button>
   </div>
+  <div id="needNameMsg">이름을 먼저 넣어 주세요! 이름을 넣어야 우리 반 순위에 기록돼요.</div>
   <div id="classSets">
     <div class="label">우리 반 단어장</div>
     <div class="btn-row" id="classSetBtns"></div>
@@ -376,7 +385,10 @@
       <label><input type="checkbox" id="setMeaning"> 켜기 (뜻이 있는 단어장만)</label>
       <span>학생 설정</span>
       <label><input type="checkbox" id="setLock"> 학생이 바꾸지 못하게 잠그기</label>
+      <span>이름</span>
+      <label><input type="checkbox" id="setNeedName"> 이름을 넣어야 게임 시작 (점수 공유가 켜져 있을 때 · 기록 빠짐 방지)</label>
     </div>
+
     <small><b>점수 공유</b> — 구글 시트로 우리 반 점수·순위·칭호를 함께 봐요. <a href="#" id="scoreGuideBtn">설정 방법 보기</a></small>
     <div id="scoreGuideBox" style="display:none; flex-direction:column; gap:8px;">
       <small>1) 구글 드라이브에서 새 구글 시트 → [확장 프로그램] → [Apps Script]<br>
@@ -392,14 +404,28 @@
     </div>
     <div class="msg" id="scoreMsg"></div>
 
+    <div class="ed-title">⑤ 오늘의 수업 (선택)</div>
+    <small>날짜를 정하면 <b>그날만</b> 학생 화면에 아래에서 고른 활동만 보여요. 날짜가 지나거나 [끄기]를 누르면 지금처럼 모든 활동을 할 수 있어요.
+      (③의 단어장 목록 기준 · 고친 뒤 꼭 [학생들에게 배포하기])</small>
+    <div class="set-grid">
+      <span>날짜</span>
+      <div class="ed-row" style="gap:6px;">
+        <input type="date" id="todayDate" class="ed-input" style="flex:0 1 180px;">
+        <button class="btn sub mini" id="todaySetBtn">오늘로</button>
+        <button class="btn sub mini" id="todayOffBtn">끄기</button>
+      </div>
+      <span>할 수 있는 활동</span>
+      <div id="todayModes"></div>
+    </div>
+
     <div class="btn-row">
-      <button class="btn primary" id="publishBtn">학생들에게 배포하기 (③ + ④)</button>
+      <button class="btn primary" id="publishBtn">학생들에게 배포하기 (③ + ④ + ⑤)</button>
     </div>
     <div class="msg" id="publishMsg"></div>
     <small>배포하면 1~2분 뒤 모든 학생의 시작 화면에 반영돼요. (학생은 새로고침)
       · <a href="#" id="deployDownloadBtn">파일로 내려받기</a></small>
 
-    <div class="ed-title">⑤ 관리자</div>
+    <div class="ed-title">⑥ 관리자</div>
     <div class="ed-row">
       <input type="password" id="newPw" class="ed-input" placeholder="새 비밀번호 (8자 이상)" autocomplete="new-password">
       <button class="btn sub" id="changePwBtn">비밀번호 바꾸기</button>
@@ -2446,6 +2472,7 @@ const customWordsInput = document.getElementById('customWordsInput');
 document.querySelectorAll('[data-mode]').forEach(btn => {
   btn.addEventListener('click', () => {
     const mode = btn.dataset.mode;
+    if (!TodayPlan.allowed(mode) || !requireName()) return;
     if (mode === 'custom' && !WordBank.loadCustom()) {
       alert('저장된 단어장이 없어요. 먼저 "단어장 만들기"에서 단어를 저장해 주세요!');
       return;
@@ -2945,7 +2972,7 @@ const Deploy = {
     } catch (e) { /* 손상된 값은 무시 */ }
     return (window.CLASS_WORDSETS.sets || []).map(s => ({ name: String(s.name), words: String(s.words) }));
   },
-  save(list) { localStorage.setItem(this.KEY, JSON.stringify(list)); this.render(); },
+  save(list) { localStorage.setItem(this.KEY, JSON.stringify(list)); this.render(); TodayPlan.renderForm(); },
 
   render() {
     const wrap = document.getElementById('deployList');
@@ -3041,7 +3068,9 @@ function renderClassSets() {
     const b = document.createElement('button');
     b.className = 'btn sub';
     b.textContent = String(set.name);
+    b.dataset.today = 'set:' + String(set.name);
     b.addEventListener('click', () => {
+      if (!TodayPlan.allowed('set:' + String(set.name)) || !requireName()) return;
       if (!WordBank.loadCustom(String(set.words))) { alert('이 단어장에 단어가 없어요.'); return; }
       startScreen.classList.add('hidden');
       Game.start('custom', String(set.name));
@@ -3189,9 +3218,77 @@ const Admin = {
   lock() { this.token = null; }
 };
 
+// ── 오늘의 수업: 선생님이 정한 날짜에만 고른 활동만 보이게 (설정이 없거나 날짜가 다르면 평소대로) ──
+const TodayPlan = {
+  BASE: [['ko', '한글 낱말'], ['en', '영어 단어'], ['custom', '내 단어장'], ['pr-ko', '타자 연습 · 한글 문장'], ['pr-en', '타자 연습 · 영어 문장']],
+  localDate(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+  // 오늘 적용 중인 계획 (없으면 null)
+  active() {
+    const t = (window.CLASS_WORDSETS.settings || {}).today;
+    return t && t.date === this.localDate() && Array.isArray(t.modes) && t.modes.length ? t : null;
+  },
+  allowed(key) {
+    const t = this.active();
+    if (!t || t.modes.includes(key)) return true;
+    alert('오늘은 선생님이 정한 활동만 할 수 있어요.');
+    return false;
+  },
+  options() {
+    const sets = Deploy.load().map(st => ['set:' + st.name, `우리 반 단어장 · ${st.name}`]);
+    return [...this.BASE, ...sets];
+  },
+  renderForm(checked) {
+    const box = document.getElementById('todayModes');
+    const keep = checked || [...box.querySelectorAll('input:checked')].map(i => i.value);
+    box.textContent = '';
+    for (const [key, label] of this.options()) {
+      const l = document.createElement('label');
+      const c = document.createElement('input');
+      c.type = 'checkbox'; c.value = key; c.checked = keep.includes(key);
+      l.append(c, ' ' + label);
+      box.appendChild(l);
+    }
+  },
+  readForm() {
+    const date = document.getElementById('todayDate').value;
+    const modes = [...document.querySelectorAll('#todayModes input:checked')].map(i => i.value);
+    return date && modes.length ? { date, modes } : null;
+  },
+  apply() {
+    const t = this.active();
+    const on = key => !t || t.modes.includes(key);
+    document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('today-off', !on(b.dataset.mode)));
+    document.getElementById('practiceBtn').classList.toggle('today-off', !on('pr-ko') && !on('pr-en'));
+    document.querySelectorAll('#prLangRow [data-lang]').forEach(b => b.classList.toggle('today-off', !on('pr-' + b.dataset.lang)));
+    document.querySelectorAll('#classSetBtns [data-today]').forEach(b => b.classList.toggle('today-off', !on(b.dataset.today)));
+    const anySet = [...document.querySelectorAll('#classSetBtns [data-today]')].some(b => !b.classList.contains('today-off'));
+    document.getElementById('classSets').classList.toggle('today-off', !!t && !anySet);
+    const note = document.getElementById('todayNote');
+    note.classList.toggle('show', !!t);
+    if (t) {
+      const names = Object.fromEntries(this.options().concat(
+        (window.CLASS_WORDSETS.sets || []).map(st => ['set:' + st.name, String(st.name)])));
+      note.textContent = `📅 오늘의 수업: ${t.modes.map(k => (names[k] || k.replace(/^set:/, '')).replace(/^우리 반 단어장 · /, '')).join(', ')}`;
+    }
+  }
+};
+
+// 점수 공유가 켜져 있고 선생님이 "이름을 넣어야 시작"을 정했으면, 이름 없이 시작하지 않음
+function requireName() {
+  const st = ClassSettings.current();
+  if (!st.needName || !Scores.url() || Scores.name()) return true;
+  const inp = document.getElementById('playerName');
+  document.getElementById('needNameMsg').classList.add('show');
+  inp.classList.add('need');
+  inp.focus();
+  return false;
+}
+
 // ── 우리 반 학습 설정 (배포 파일의 settings) ──
 const ClassSettings = {
-  defaults: { diff: 'normal', kbd: true, meaning: true, lock: false, scoreUrl: '' },
+  defaults: { diff: 'normal', kbd: true, meaning: true, lock: false, scoreUrl: '', needName: false, today: null },
   current() { return { ...this.defaults, ...(window.CLASS_WORDSETS.settings || {}) }; },
   fillForm() {
     const st = this.current();
@@ -3200,6 +3297,9 @@ const ClassSettings = {
     document.getElementById('setMeaning').checked = !!st.meaning;
     document.getElementById('setLock').checked = !!st.lock;
     document.getElementById('setScoreUrl').value = st.scoreUrl || '';
+    document.getElementById('setNeedName').checked = !!st.needName;
+    document.getElementById('todayDate').value = (st.today && st.today.date) || '';
+    TodayPlan.renderForm(st.today ? st.today.modes : null);
   },
   readForm() {
     return {
@@ -3207,7 +3307,9 @@ const ClassSettings = {
       kbd: document.getElementById('setKbd').checked,
       meaning: document.getElementById('setMeaning').checked,
       lock: document.getElementById('setLock').checked,
-      scoreUrl: document.getElementById('setScoreUrl').value.trim()
+      scoreUrl: document.getElementById('setScoreUrl').value.trim(),
+      needName: document.getElementById('setNeedName').checked,
+      today: TodayPlan.readForm()
     };
   },
   // 잠금이면 선생님 설정으로 고정하고 학생용 버튼을 숨김, 아니면 처음 한 번만 기본값으로
@@ -3221,6 +3323,7 @@ const ClassSettings = {
     }
     for (const id of ['diffRow', 'kbdBtn', 'meaningBtn']) document.getElementById(id).classList.toggle('admin-hidden', !!st.lock);
     document.getElementById('lockNote').classList.toggle('show', !!st.lock);
+    TodayPlan.apply();
     syncDiffButtons();
     toggleSyncs.forEach(f => f());
   }
@@ -3305,6 +3408,11 @@ document.getElementById('changePwBtn').addEventListener('click', async () => {
     document.getElementById('newPw').value = '';
     showMsg(msg, '비밀번호를 바꿨어요. 1~2분 뒤부터 새 비밀번호로 들어올 수 있어요.', 'ok');
   } catch (e) { showMsg(msg, e.message, 'err'); }
+});
+document.getElementById('todaySetBtn').addEventListener('click', () => { document.getElementById('todayDate').value = TodayPlan.localDate(); });
+document.getElementById('todayOffBtn').addEventListener('click', () => {
+  document.getElementById('todayDate').value = '';
+  document.querySelectorAll('#todayModes input').forEach(i => { i.checked = false; });
 });
 document.getElementById('lockBtn').addEventListener('click', () => { Admin.lock(); TeacherMenu.close(); });
 /* ================================================================
@@ -3562,6 +3670,7 @@ document.getElementById('boardSet').addEventListener('change', () => Board.rende
 document.getElementById('boardPeriod').addEventListener('change', () => Board.render());
 document.getElementById('playerName').addEventListener('input', e => {
   try { localStorage.setItem('typingGameName', e.target.value.trim().slice(0, 12)); } catch (err) { /* 저장 불가 */ }
+  if (e.target.value.trim()) { document.getElementById('needNameMsg').classList.remove('show'); e.target.classList.remove('need'); }
 });
 
 // ── 선생님 메뉴: 점수 공유 주소 설정 ──
