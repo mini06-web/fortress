@@ -230,7 +230,7 @@
   table.board .t { font-size: 12px; color: var(--sub); font-weight: 600; }
 
   /* ── 타자 연습 ── */
-  #practiceScreen { justify-content: flex-start; padding-top: 40px; gap: 16px; }
+  #practiceScreen { justify-content: flex-start; padding-top: 22px; gap: 12px; }
   #practiceScreen h1 { font-size: 34px; }
   #prLangRow .btn.active { border-color: var(--accent); color: var(--accent); background: var(--panel); }
   .pr-stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: min(820px, 100%); }
@@ -247,6 +247,34 @@
   #prInput { width: 100%; font-family: inherit; font-size: 24px; font-weight: 600; padding: 12px 14px; border: 2px solid var(--line); border-radius: 6px; background: #ffffff; color: var(--ink); outline: none; }
   #prInput:focus { border-color: var(--accent2); }
   #prNext { font-size: 14px; color: var(--sub); }
+
+  /* 타자 연습 키보드 안내 (양손 + 자판) */
+  #prKbd { width: min(860px, 100%); display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 6px 10px;
+           background: rgba(255, 255, 255, 0.88); border: 1px solid var(--line); border-radius: 8px; padding: 12px 12px 10px; }
+  #prKbd.off, #prKbd.fin { display: none; }
+  #prKbd .hand { width: 100%; max-width: 150px; justify-self: center; }
+  .pk-board { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .pk-row { display: flex; gap: 4px; }
+  .pk-row:nth-child(2) { margin-left: 18px; } .pk-row:nth-child(3) { margin-left: -6px; }
+  .pk-key { width: 38px; height: 38px; border-radius: 5px; border: 1px solid var(--line); display: flex; flex-direction: column;
+            align-items: center; justify-content: center; line-height: 1; font-size: 16px; font-weight: 700; color: var(--ink); position: relative;
+            transition: transform 0.08s; }
+  .pk-key small { font-size: 9px; color: var(--sub); font-weight: 600; margin-top: 2px; }
+  .pk-key.wide { width: 62px; font-size: 12px; } .pk-key.space { width: 230px; font-size: 12px; }
+  .pk-key.home::after { content: ''; position: absolute; bottom: 4px; width: 9px; height: 2px; background: var(--sub); border-radius: 1px; }
+  .pk-key.on { background: var(--accent) !important; color: #fff; border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 3px 0 #a52a5c; }
+  .pk-key.on small { color: #fde3ef; }
+  .pk-key.shift-on { background: #f6b6d1 !important; border-color: var(--accent); }
+  .pk-key.err { background: #ffe08a !important; border-color: #d9a400; }
+  .pk-key.f8 { background: #f1ece2; }
+  .pk-tip { grid-column: 1 / -1; text-align: center; font-size: 16px; font-weight: 700; color: var(--ink); min-height: 22px; }
+  .pk-tip b { color: var(--accent); font-size: 19px; }
+  .hand .fg { stroke: #8a96a8; stroke-width: 1.5; }
+  .hand .fg.on { fill: var(--accent); stroke: #a52a5c; }
+  .hand .fg.shift { fill: #f6b6d1; stroke: var(--accent); }
+  .hand .palm { fill: #f3e6da; stroke: #8a96a8; stroke-width: 1.5; }
+  .hand text { font-size: 11px; font-weight: 700; fill: var(--sub); text-anchor: middle; }
+  @media (max-width: 760px) { #prKbd { grid-template-columns: 1fr 1fr; } #prKbd .pk-board { grid-column: 1 / -1; order: -1; } .pk-key { width: 28px; height: 30px; font-size: 13px; } .pk-key.wide { width: 44px; } .pk-key.space { width: 160px; } }
   .pr-help { font-size: 14px !important; }
   #prResult .big { font-size: 56px; font-weight: 800; color: var(--accent); text-align: center; font-variant-numeric: tabular-nums; }
   #prResult .big small { font-size: 22px; color: var(--sub); margin-left: 4px; }
@@ -462,7 +490,6 @@
 
 <!-- 타자 연습: 과학 문장으로 분당 타수 키우기 -->
 <div id="practiceScreen" class="overlay hidden">
-  <img class="mascot small" src="img/mascot.webp" alt="">
   <h1>타자 <span>연습</span></h1>
   <div class="btn-row" id="prLangRow">
     <button class="btn sub diff" data-lang="ko">한글 문장</button>
@@ -480,6 +507,12 @@
     <input id="prInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="여기에 위 문장을 똑같이 쳐 보세요">
     <div id="prNext"></div>
   </div>
+  <div id="prKbd" aria-hidden="true">
+    <svg class="hand" id="prHandL" viewBox="0 0 150 140"></svg>
+    <div class="pk-board" id="prBoard"></div>
+    <svg class="hand" id="prHandR" viewBox="0 0 150 140"></svg>
+    <div class="pk-tip" id="prTip"></div>
+  </div>
   <div class="pr-card" id="prResult" style="display:none;">
     <div class="big"><span id="prResAvg">0</span><small>타/분 (평균)</small></div>
     <div style="text-align:center;">이번 최고 <b id="prResBest">0</b>타 · 정확도 <b id="prResAcc">100%</b> · 걸린 시간 <b id="prResTime">0초</b></div>
@@ -494,6 +527,7 @@
   <p class="pr-help">문장을 다 치고 <b>Enter</b>를 누르면 다음 문장으로 넘어가요. 틀린 글자는 <b style="color:var(--accent)">빨갛게</b> 보여요.<br>
      타수 = 1분 동안 바르게 친 자판 수 (한글은 자음·모음 하나하나, 띄어쓰기 포함) · 내 최고 기록 <b id="prRecord">-</b>타</p>
   <div class="btn-row">
+    <button class="btn sub mini" id="prKbdBtn">키보드 안내: 켬</button>
     <button class="btn sub mini" id="prRestart">새 문장으로 처음부터</button>
     <button class="btn sub mini" id="prExit">처음 화면으로 (Esc)</button>
   </div>
@@ -2820,7 +2854,7 @@ const Keyboard = (() => {
   }
   addEventListener('resize', fit);
   build(); fit();
-  return { update, lookup };
+  return { update, lookup, maps: { ROWS, KO, KO_SHIFT, FINGER, NAMES, REV } };
 })();
 
 // 시작 화면 설정 토글 (키보드 안내 / 뜻 보고 치기)

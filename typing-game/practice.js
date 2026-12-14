@@ -93,6 +93,135 @@ const PRACTICE_SENTENCES = {
   ]
 };
 
+// ── 연습용 키보드 안내: 다음에 눌러야 할 키와 손가락을 자판·양손 그림으로 보여 줌 (한컴 타자연습처럼) ──
+const PracticeKeys = (() => {
+  const { ROWS, KO, KO_SHIFT, FINGER, NAMES, REV } = Keyboard.maps;
+  const EXTRA = { ',': 5, '.': 6, '/': 7 };            // 셋째 줄 오른쪽 문장부호
+  const FING = { ...FINGER, ...EXTRA, space: 8, bksp: 7, enter: 7 };
+  const FILL = ['#eadbd6', '#e9e2cf', '#dfe6d3', '#d6e3e3', '#d9dfec', '#e3dbea', '#ecdbe4', '#e6e2dc', '#f1ece2'];
+  const board = document.getElementById('prBoard');
+  const keyEls = {};
+  let lang = 'ko';
+
+  const mk = (cls, key, text) => {
+    const d = document.createElement('div');
+    d.className = `pk-key ${cls}`;
+    if (text) d.textContent = text;
+    if (key) keyEls[key] = d;
+    return d;
+  };
+  function build() {
+    board.textContent = '';
+    ROWS.forEach((row, ri) => {
+      const r = document.createElement('div');
+      r.className = 'pk-row';
+      if (ri === 2) r.appendChild(mk('wide f0', 'shiftL', 'Shift'));
+      for (const k of row) r.appendChild(mk(`f${FINGER[k]}` + (k === 'f' || k === 'j' ? ' home' : ''), k));
+      if (ri === 0) r.appendChild(mk('wide f7', 'bksp', '← 지우기'));
+      if (ri === 1) r.appendChild(mk('wide f7', 'enter', 'Enter'));
+      if (ri === 2) { for (const k in EXTRA) r.appendChild(mk(`f${EXTRA[k]}`, k, k)); r.appendChild(mk('wide f7', 'shiftR', 'Shift')); }
+      board.appendChild(r);
+    });
+    const r = document.createElement('div');
+    r.className = 'pk-row';
+    r.appendChild(mk('space f8', 'space', '스페이스 (엄지)'));
+    board.appendChild(r);
+    label();
+  }
+  function label() {
+    for (const row of ROWS) for (const k of row) {
+      const d = keyEls[k];
+      d.textContent = '';
+      d.append(lang === 'ko' ? KO[k] : k.toUpperCase());
+      const sub = lang === 'ko' ? (KO_SHIFT[k] ? `${KO_SHIFT[k]} ${k.toUpperCase()}` : k.toUpperCase()) : '';
+      if (sub) { const sm = document.createElement('small'); sm.textContent = sub; d.appendChild(sm); }
+    }
+  }
+
+  // 손 그림: 왼손 기준 좌표, 오른손은 좌우 뒤집기. ids = [새끼, 약, 가운뎃, 집게, 엄지]
+  const FINGERS = [[12, 46], [37, 22], [62, 12], [87, 24]];   // [x, top]
+  function drawHand(svg, ids, mirror) {
+    const ns = 'http://www.w3.org/2000/svg';
+    svg.textContent = '';
+    const g = document.createElementNS(ns, 'g');
+    if (mirror) g.setAttribute('transform', 'translate(150 0) scale(-1 1)');
+    const add = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const a in attrs) e.setAttribute(a, attrs[a]); g.appendChild(e); return e; };
+    FINGERS.forEach(([x, top], i) => add('rect', { x, y: top, width: 22, height: 96 - top, rx: 11, class: 'fg', 'data-f': ids[i], fill: FILL[ids[i]] }));
+    add('rect', { x: 108, y: 78, width: 22, height: 54, rx: 11, class: 'fg', 'data-f': ids[4], fill: FILL[8], transform: 'rotate(-38 119 105)' });
+    add('rect', { x: 10, y: 78, width: 104, height: 58, rx: 20, class: 'palm' });
+    svg.appendChild(g);
+    const t = document.createElementNS(ns, 'text');
+    t.setAttribute('x', 75); t.setAttribute('y', 114);
+    t.textContent = mirror ? '오른손' : '왼손';
+    svg.appendChild(t);
+  }
+  build();
+  drawHand(document.getElementById('prHandL'), [0, 1, 2, 3, 8], false);
+  drawHand(document.getElementById('prHandR'), [7, 6, 5, 4, 8], true);
+
+  // 글자 → 누를 키 정보
+  function lookup(c) {
+    if (c === ' ') return { key: 'space', shift: false, show: '띄어쓰기' };
+    if (c === '\n') return { key: 'enter', shift: false, show: 'Enter' };
+    if (c === '\b') return { key: 'bksp', shift: false, show: '지우기' };
+    if (EXTRA[c] !== undefined) return { key: c, shift: false, show: c };
+    if (c === '?') return { key: '/', shift: true, show: '?' };
+    if (/^[A-Z]$/.test(c)) return { key: c.toLowerCase(), shift: true, show: c };
+    const r = REV[c];
+    return r ? { key: r.key, shift: r.shift, show: c } : null;
+  }
+  const fingerName = f => f === 8 ? '엄지손가락' : NAMES[f];
+
+  // 목표 문장 / 입력을 자모(영문은 글자) 단위로 — 대소문자는 살려 둠
+  const seq = str => [...str].flatMap(ch => /[가-힣ㄱ-ㅣ]/.test(ch) ? Hangul.decompose(ch) : [ch]);
+
+  function show(target, typed, done) {
+    const tg = seq(target), ty = seq(typed);
+    let i = 0;
+    while (i < ty.length && ty[i] === tg[i]) i++;
+    const wrong = i < ty.length;
+    const c = done ? null : wrong ? '\b' : (i < tg.length ? tg[i] : '\n');
+    const info = c && lookup(c);
+    const want = c && /[a-zA-Z]/.test(c) ? 'en' : c && /[ㄱ-ㅣ]/.test(c) ? 'ko' : lang;
+    if (want !== lang) { lang = want; label(); }
+    for (const k in keyEls) keyEls[k].classList.remove('on', 'shift-on', 'err');
+    document.querySelectorAll('#prKbd .fg').forEach(f => f.classList.remove('on', 'shift'));
+    const tip = document.getElementById('prTip');
+    tip.textContent = '';
+    if (!info) return;
+    const f = FING[info.key];
+    keyEls[info.key].classList.add(wrong ? 'err' : 'on');
+    if (wrong) keyEls.bksp.classList.add('on');
+    document.querySelectorAll(`#prKbd .fg[data-f="${f}"]`).forEach(e => e.classList.add('on'));
+    let extra = '';
+    if (info.shift) {
+      const left = f <= 3;
+      keyEls[left ? 'shiftR' : 'shiftL'].classList.add('shift-on');
+      document.querySelectorAll(`#prKbd .fg[data-f="${left ? 7 : 0}"]`).forEach(e => e.classList.add('shift'));
+      extra = ` + ${left ? '오른손' : '왼손'} 새끼손가락으로 Shift 누르기`;
+    }
+    const b = document.createElement('b');
+    b.textContent = wrong ? '틀린 글자가 있어요!' : info.show;
+    if (wrong) tip.append(b, ` ← 지우기(Backspace)를 ${fingerName(7)}으로 눌러 고쳐요`);
+    else if (c === '\n') tip.append('문장 끝! ', b, ` 키를 ${fingerName(7)}으로`);
+    else tip.append('다음 ', b, ` · ${fingerName(f)}${extra}`);
+  }
+
+  const KEY = 'typingPracticeKbd';
+  const btn = document.getElementById('prKbdBtn');
+  const on = () => { try { return localStorage.getItem(KEY) !== 'off'; } catch (e) { return true; } };
+  const sync = () => {
+    btn.textContent = `키보드 안내: ${on() ? '켬' : '끔'}`;
+    document.getElementById('prKbd').classList.toggle('off', !on());
+  };
+  btn.addEventListener('click', () => {
+    try { localStorage.setItem(KEY, on() ? 'off' : 'on'); } catch (e) { /* 저장 불가 */ }
+    sync();
+  });
+  sync();
+  return { show, seq };
+})();
+
 const Practice = (() => {
   const ROUND = 10;   // 한 판에 치는 문장 수
   const LABEL = { ko: '한글 문장', en: '영어 문장' };
@@ -149,6 +278,7 @@ const Practice = (() => {
       box.appendChild(s);
     });
     $('prNext').textContent = st.list[st.idx + 1] ? `다음: ${st.list[st.idx + 1]}` : '마지막 문장이에요!';
+    PracticeKeys.show(target, input.value, !target);
   }
 
   function renderStats() {
@@ -170,6 +300,7 @@ const Practice = (() => {
     document.querySelectorAll('#prLangRow .btn').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
     $('prPlay').style.display = '';
     $('prResult').style.display = 'none';
+    $('prKbd').classList.remove('fin');
     input.value = '';
     input.lang = lang === 'ko' ? 'ko' : 'en';
     renderTarget(); renderStats();
@@ -196,6 +327,8 @@ const Practice = (() => {
     const t = totals();
     $('prPlay').style.display = 'none';
     $('prResult').style.display = '';
+    PracticeKeys.show('', '', true);
+    $('prKbd').classList.add('fin');
     $('prResAvg').textContent = t.avg;
     $('prResBest').textContent = t.best;
     $('prResAcc').textContent = `${t.acc}%`;
