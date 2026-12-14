@@ -216,11 +216,18 @@
   .rank-line { font-size: 15px; color: var(--ink); margin-top: 10px; font-weight: 700; }
   .rank-line b { color: var(--accent); }
   .title-chip { display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; }
-  #boardScreen { justify-content: flex-start; padding-top: 40px; }
+  #boardScreen { justify-content: flex-start; padding-top: 40px; background: rgba(238, 245, 251, 0.95); }
   #boardScreen h1 { font-size: 34px; }
   .board-ctrl { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }
   .board-ctrl select { font-family: inherit; font-size: 15px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--ink); max-width: 80vw; }
   .board-wrap { width: min(760px, 100%); overflow-x: auto; }
+  .board-wrap.multi { width: min(1280px, 100%); display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; align-items: start; overflow: visible; }
+  .board-col-title { font-size: 17px; font-weight: 800; color: var(--accent2); margin: 0 0 6px 4px; }
+  .board-col-title span { font-size: 13px; color: var(--sub); font-weight: 600; }
+  .board-wrap.multi table.board { font-size: 14px; }
+  .board-wrap.multi table.board td, .board-wrap.multi table.board th { padding: 6px 6px; }
+  .board-wrap.multi table.board td:nth-child(2) { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+  table.board td.empty { color: var(--sub); text-align: center; padding: 14px 6px; }
   table.board { width: 100%; border-collapse: collapse; font-size: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
   table.board th { font-size: 12px; color: var(--sub); letter-spacing: 1px; font-weight: 700; padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; }
   table.board td { padding: 10px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -309,6 +316,7 @@
   <p>몬스터 옆의 단어를 입력해서 물리치세요!<br>
      오타 없이 연속으로 맞히면 <b>콤보 보너스</b>, 레벨이 오르면 <b>전리품 카드</b>를 얻습니다.</p>
   <div class="btn-row" id="diffRow">
+    <button class="btn sub diff" data-diff="beginner">왕초보</button>
     <button class="btn sub diff" data-diff="easy">쉬움</button>
     <button class="btn sub diff" data-diff="normal">보통</button>
     <button class="btn sub diff" data-diff="hard">어려움</button>
@@ -407,7 +415,7 @@
     <div class="ed-title">④ 우리 반 학습 설정</div>
     <div class="set-grid">
       <span>기본 난이도</span>
-      <select id="setDiff"><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option></select>
+      <select id="setDiff"><option value="beginner">왕초보</option><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option></select>
       <span>키보드 안내</span>
       <label><input type="checkbox" id="setKbd"> 켜기</label>
       <span>뜻 보고 치기</span>
@@ -547,7 +555,7 @@
     <button class="btn sub mini" id="boardClose">닫기</button>
   </div>
   <div id="boardStatus"></div>
-  <div class="board-wrap"><table class="board" id="boardTable"></table></div>
+  <div class="board-wrap" id="boardCols"></div>
 </div>
 
 <script>window.CURRICULUM = []; window.CLASS_WORDSETS = { sets: [] };</script>
@@ -786,11 +794,14 @@ const DIFFICULTY = {
   // fastCPM: 이 타수 이상으로 단어를 완성하면 "빠른 입력" 보너스 (데미지 2배)
   // oneHit: 모든 몬스터가 단어 하나만 치면 사라짐 (여러 번 쳐야 하는 탱커·엘리트 없음)
   // rushCount / rushEvery: 몬스터 무리 러시 마릿수 / 간격(초)
-  easy:   { spawnBase: 4.2, spawnMin: 2.2, spawnRamp: 0.01,  speedMult: 0.55, speedRamp: 0.0012, longRamp: 0.002, bossFirst: 150, bossNext: 120, fastCPM: 180,
+  // simple: 직진만 (사수·돌진·엘리트 없음) · playerHp: 성벽 체력
+  beginner: { name: '왕초보', spawnBase: 5.5, spawnMin: 3.5, spawnRamp: 0.006, speedMult: 0.38, speedRamp: 0.0006, longRamp: 0, bossFirst: 300, bossNext: 240, fastCPM: 120,
+            oneHit: true, rushCount: 3, rushEvery: 90, simple: true, playerHp: 8 },
+  easy:   { name: '쉬움', spawnBase: 4.2, spawnMin: 2.2, spawnRamp: 0.01,  speedMult: 0.55, speedRamp: 0.0012, longRamp: 0.002, bossFirst: 150, bossNext: 120, fastCPM: 180,
             oneHit: true, rushCount: 4, rushEvery: 60 },
-  normal: { spawnBase: 2.4, spawnMin: 0.8, spawnRamp: 0.02,  speedMult: 1,    speedRamp: 0.004, longRamp: 0.006, bossFirst: 90,  bossNext: 75,  fastCPM: 280,
+  normal: { name: '보통', spawnBase: 2.4, spawnMin: 0.8, spawnRamp: 0.02,  speedMult: 1,    speedRamp: 0.004, longRamp: 0.006, bossFirst: 90,  bossNext: 75,  fastCPM: 280,
             oneHit: false, rushCount: 7, rushEvery: 45 },
-  hard:   { spawnBase: 1.8, spawnMin: 0.6, spawnRamp: 0.025, speedMult: 1.25, speedRamp: 0.006, longRamp: 0.008, bossFirst: 75,  bossNext: 60,  fastCPM: 340,
+  hard:   { name: '어려움', spawnBase: 1.8, spawnMin: 0.6, spawnRamp: 0.025, speedMult: 1.25, speedRamp: 0.006, longRamp: 0.008, bossFirst: 75,  bossNext: 60,  fastCPM: 340,
             oneHit: false, rushCount: 7, rushEvery: 45 }
 };
 
@@ -961,7 +972,7 @@ const Game = {
     this.mode = mode;
     this.setKey = setKey;   // 순위판에서 같은 단어장끼리 묶는 이름 (null이면 기록 공유 안 함)
     QuitBtn.show(true);
-    this.diff = DIFFICULTY[localStorage.getItem('typingGameDiff') || 'normal'];
+    this.diff = DIFFICULTY[localStorage.getItem('typingGameDiff')] || DIFFICULTY.normal;
     this.enemies = [];
     this.effects = [];
     this.score = 0; this.combo = 0; this.maxCombo = 0; this.kills = 0;
@@ -984,7 +995,8 @@ const Game = {
     this.rushTimer = this.diff.rushEvery - 5; this.rushPending = 0;
     this.feverGlow = 0;
     this.typedJamo = 0; this.typeTime = 0; this.wordsDone = 0; this.missCount = 0;
-    this.player = { x: innerWidth / 2, y: innerHeight / 2, hp: 5, maxHp: 5 };
+    const hp0 = this.diff.playerHp || 5;
+    this.player = { x: innerWidth / 2, y: innerHeight / 2, hp: hp0, maxHp: hp0 };
     this.running = true;
     this.paused = false;
     Typing.reset();   // 이전 판의 입력 잔상(raw/target) 제거 + 포커스
@@ -1022,7 +1034,7 @@ const Game = {
 
   spawnEnemy(sideOverride) {
     const bank = WordBank[this.mode];
-    const isElite = this.elapsed > 60 && sideOverride === undefined && Math.random() < 0.08;
+    const isElite = !this.diff.simple && this.elapsed > 60 && sideOverride === undefined && Math.random() < 0.08;
     const useLong = isElite || Math.random() < this.longWordChance();
     const word = this.pickWord(useLong ? bank.long : bank.short);
     if (!word) return;
@@ -1034,7 +1046,7 @@ const Game = {
     // 이동 패턴: 직진 / 지그재그 / 돌진 / 원거리 사수 (시간이 지나며 다양해짐)
     let move = 'straight';
     const r = Math.random();
-    if (!isElite) {
+    if (!isElite && !this.diff.simple) {
       if (this.elapsed > 40 && !useLong && r < 0.15) move = 'shooter';
       else if (r < 0.4) move = 'zigzag';
       else if (r < 0.55 && !useLong) move = 'dash';
@@ -3576,7 +3588,7 @@ const Scores = {
     const boardBtn = document.getElementById('overBoardBtn');
     boardBtn.style.display = 'none';
     if (!this.url() || !g.setKey || g.score <= 0) return;
-    const rec = { action: 'submit', set: g.setKey, score: g.score, cpm: g.cpm, acc: g.accuracy,
+    const rec = { action: 'submit', set: diffSetKey(g.setKey, g.diff), score: g.score, cpm: g.cpm, acc: g.accuracy,
                   level: g.level, title: titles.join(' · '), combo: g.maxCombo, time: Math.floor(g.elapsed) };
     const line = document.createElement('div');
     line.className = 'rank-line';
@@ -3634,6 +3646,14 @@ const Scores = {
   }
 };
 
+// 순위판 이름에 난이도 붙이기/떼기 — '한글 낱말 [쉬움]' (서버 코드는 그대로, 단어장 칸에 함께 저장)
+const DIFF_ORDER = ['beginner', 'easy', 'normal', 'hard'];
+function diffSetKey(setKey, diff) { return diff && diff.name ? `${setKey} [${diff.name}]` : setKey; }
+function splitSetKey(set) {
+  const m = String(set).match(/^(.*) \[(왕초보|쉬움|보통|어려움)\]$/);
+  return m ? { base: m[1], diff: m[2] } : { base: String(set), diff: null };
+}
+
 // ── 순위판 (열려 있는 동안 10초마다 자동 새로고침 → 교실 화면에 띄워 두면 실시간) ──
 const Board = {
   el: document.getElementById('boardScreen'),
@@ -3670,7 +3690,7 @@ const Board = {
   fillSets() {
     const sel = document.getElementById('boardSet');
     const names = new Set([...(window.CLASS_WORDSETS.sets || []).map(s => String(s.name)), '한글 낱말', '영어 단어',
-                           ...this.rows.map(r => r.set)]);
+                           ...this.rows.map(r => splitSetKey(r.set).base)]);
     const cur = sel.value || this.preferred;
     sel.textContent = '';
     for (const n of names) {
@@ -3683,34 +3703,65 @@ const Board = {
   },
   render() {
     const set = document.getElementById('boardSet').value;
-    const list = Scores.rank(this.rows.filter(r => r.set === set), document.getElementById('boardPeriod').value);
+    const period = document.getElementById('boardPeriod').value;
+    const mine = this.rows.filter(r => splitSetKey(r.set).base === set);
+    const wrap = document.getElementById('boardCols');
+    wrap.textContent = '';
+    // 게임 단어장(난이도가 있는 기록)은 난이도별 표 4개를 한 화면에, 타자 연습 등은 표 하나
+    const hasDiff = mine.some(r => splitSetKey(r.set).diff) || ['한글 낱말', '영어 단어'].includes(set) ||
+                    (window.CLASS_WORDSETS.sets || []).some(st => String(st.name) === set);
+    wrap.classList.toggle('multi', hasDiff);
+    if (!hasDiff) { wrap.appendChild(this.table(null, Scores.rank(mine, period), true)); return; }
+    for (const key of DIFF_ORDER) {
+      const name = DIFFICULTY[key].name;
+      // 난이도 기능 전에 쌓인 기록(표시 없음)은 기본 난이도였던 '보통'에 넣음
+      const rows = mine.filter(r => (splitSetKey(r.set).diff || '보통') === name);
+      wrap.appendChild(this.table(name, Scores.rank(rows, period), false));
+    }
+  },
+  table(title, list, full) {
     const me = Scores.name();
-    const table = document.getElementById('boardTable');
-    table.textContent = '';
+    const box = document.createElement('div');
+    box.className = 'board-col';
+    if (title) {
+      const h = document.createElement('div');
+      h.className = 'board-col-title';
+      h.textContent = title;
+      const c = document.createElement('span');
+      c.textContent = ` ${list.length}명`;
+      h.appendChild(c);
+      box.appendChild(h);
+    }
+    const table = document.createElement('table');
+    table.className = 'board';
+    const heads = full ? ['순위', '이름', '칭호', '점수', '타수', '정확도', '판 수'] : ['순위', '이름', '점수', '타수'];
     const head = table.insertRow();
-    for (const h of ['순위', '이름', '칭호', '점수', '타수', '정확도', '판 수']) {
+    for (const t of heads) {
       const th = document.createElement('th');
-      th.textContent = h;
+      th.textContent = t;
       head.appendChild(th);
     }
     if (!list.length) {
       const td = table.insertRow().insertCell();
-      td.colSpan = 7;
-      td.textContent = '아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!';
-      return;
+      td.colSpan = heads.length;
+      td.className = 'empty';
+      td.textContent = full ? '아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!' : '아직 기록 없음';
     }
-    list.slice(0, 50).forEach((r, i) => {
+    list.slice(0, full ? 50 : 30).forEach((r, i) => {
       const tr = table.insertRow();
       if (i === 0) tr.className = 'top1';
       if (me && r.name === me) tr.className += ' me';
-      const cells = [`${i + 1}`, r.name, r.title, r.score, r.cpm, `${r.acc}%`, r.plays];
+      const cells = full ? [`${i + 1}`, r.name, r.title, r.score, r.cpm, `${r.acc}%`, r.plays] : [`${i + 1}`, r.name, r.score, r.cpm];
       cells.forEach((v, ci) => {
         const td = tr.insertCell();
         td.textContent = String(v);
-        if (ci >= 3) td.className = 'num';
-        if (ci === 2) td.className = 't';
+        if (full ? ci >= 3 : ci >= 2) td.className = 'num';
+        if (full && ci === 2) td.className = 't';
+        if (!full && ci === 1) td.title = r.title || '';
       });
     });
+    box.appendChild(table);
+    return box;
   }
 };
 document.getElementById('boardBtn').addEventListener('click', () => Board.open());
