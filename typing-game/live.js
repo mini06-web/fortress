@@ -442,8 +442,9 @@ const Live = (() => {
       const upd = { 'info/status': 'lobby', 'info/words': words, 'info/round': (info.round || 1) + 1, 'info/results': null,
                     'info/startAt': null, 'info/endAt': null, 'info/bossHp': null, events: null };
       for (const p of arr(this.players)) {
+        // 나간 학생은 통째로 정리 (같은 학생의 하위 칸을 함께 지우면 Firebase가 '상위·하위 경로 중복'으로 거부함)
+        if (p.online === false) { upd[`players/${p.id}`] = null; continue; }
         for (const k of ['jamo', 'done', 'cpm', 'acc', 'errors', 'finishedAt', 'dmg', 'combo', 'best', 'attacks']) upd[`players/${p.id}/${k}`] = null;
-        if (p.online === false) upd[`players/${p.id}`] = null;   // 나간 학생은 정리
       }
       this.saved = false;
       await db.ref(`rooms/${this.code}`).update(upd);
@@ -510,7 +511,7 @@ const Live = (() => {
           btn('▶ 시작', 'primary big', () => this.start());
         }
         if (playing) btn('경기 끝내기', 'sub', () => { if (confirm('지금 경기를 끝낼까요?')) this.finish(); });
-        if (info.status === 'ended') { btn('같은 설정으로 한 판 더', 'primary', () => this.again()); }
+        if (info.status === 'ended') { btn('같은 설정으로 한 판 더', 'primary', () => this.again().catch(e => alert('다시 시작하지 못했어요: ' + e.message))); }
         btn('방 닫기', 'sub', () => this.closeRoom());
         btn('화면 닫기 (방은 유지)', 'sub', () => this.close());
       }
