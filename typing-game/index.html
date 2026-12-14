@@ -460,7 +460,10 @@
       <button class="btn sub" id="changePwBtn">비밀번호 바꾸기</button>
     </div>
     <div class="msg" id="pwMsg"></div>
-    <div class="btn-row"><button class="btn sub" id="lockBtn">선생님 메뉴 잠그기</button></div>
+    <div class="btn-row">
+      <button class="btn sub" id="renewTokenBtn">GitHub 토큰 새로 넣기 (배포가 안 될 때)</button>
+      <button class="btn sub" id="lockBtn">선생님 메뉴 잠그기</button>
+    </div>
   </div>
 </div>
 
@@ -3190,7 +3193,7 @@ const Admin = {
     return res;
   },
   explain(res) {
-    if (res.status === 401) return 'GitHub 토큰이 만료되었거나 올바르지 않아요. 선생님 메뉴 [잠그기] → 다시 열어 [처음 설정하기 · 비밀번호를 잊었어요]에서 새 토큰을 넣어 주세요. (만료 기간은 가장 길게)';
+    if (res.status === 401) return 'GitHub 토큰이 만료되었거나 올바르지 않아요. 맨 아래 ⑥ 관리자의 [GitHub 토큰 새로 넣기]를 눌러 새 토큰을 넣어 주세요. (만료 기간은 가장 길게)';
     if (res.status === 403) return '토큰에 쓰기 권한이 없어요. 토큰의 Contents 권한을 Read and write로 만들어 주세요.';
     if (res.status === 404) return '저장소를 찾을 수 없어요. 아이디·저장소 이름과 토큰의 저장소 선택을 확인해 주세요.';
     return `GitHub 오류 (${res.status})가 났어요. 잠시 뒤 다시 해 주세요.`;
@@ -3431,6 +3434,14 @@ document.getElementById('setupBtn').addEventListener('click', async () => {
     alert('관리자 설정이 끝났어요! 다음부터는 비밀번호만 넣으면 선생님 메뉴가 열려요.');
     TeacherMenu.openEditor();
   } catch (e) { showMsg(msg, e.message, 'err'); }
+});
+document.getElementById('renewTokenBtn').addEventListener('click', () => {
+  Admin.lock();
+  wordEditor.classList.remove('open');
+  gate.classList.add('open');
+  TeacherMenu.show('setup');
+  gate.scrollIntoView({ block: 'start' });
+  document.getElementById('cfgToken').focus();
 });
 document.getElementById('publishBtn').addEventListener('click', () => Deploy.publish());
 document.getElementById('changePwBtn').addEventListener('click', async () => {
