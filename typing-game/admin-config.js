@@ -6,9 +6,9 @@ window.ADMIN_CONFIG = {
   "dir": "typing-game",
   "branch": "main",
   "secret": {
-    "salt": "NuKY4hnH0gm0upFPT5eeHw==",
-    "iv": "dE0HtGBVrHSmT2AV",
+    "salt": "wxBI+HbVoeuA269Hge+ZVQ==",
+    "iv": "4EbeIQNC3Q9afLGB",
     "iter": 310000,
-    "data": "VztDbIdlUk5j+NWFseVTlSV8ZZCCQrTqPo88uVxRz/OFb22ROhYuOIZgn1n8iDW8mrCcBh6NAfJJzpnzmgSkUMsM8kQ4lsoIZo8Z/9GCNkS0buNisL+ZIcmREDYEsMQf5i9N7VqIr3ChQ+bG5A=="
+    "data": "yGmvKArdW78Rjm2v6Pg36Ir4RJBxTLzu1m2F+XE26vixMefoOn4NuY4fI6CJXWU30k9C48MbvyrZbFrWNt0KY7x+/tSzoZg2SwAcru6MKUDN/F9JlVPsKZtblQw+5DvZmsmFrIUpwKEVDA2E4Q=="
   }
 };

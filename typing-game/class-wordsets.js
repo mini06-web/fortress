@@ -1,13 +1,24 @@
 /* 우리 반 배포 단어장 — 타자 서바이벌 선생님 메뉴에서 만든 파일입니다.
  * [학생들에게 배포하기]를 누르면 이 파일이 자동으로 바뀝니다. */
 window.CLASS_WORDSETS = {
-  "updated": "2026-11-23 11:46",
+  "updated": "2026-12-14 11:13",
   "settings": {
     "diff": "normal",
     "kbd": true,
     "meaning": true,
     "lock": false,
-    "scoreUrl": "https://script.google.com/macros/s/AKfycbwXsllfMb6gStHzH8ebO_aP9HO3Cw6tBEYI9Y2mMHypOYHtGORNitx458JbcaEn8we7/exec"
+    "scoreUrl": "https://script.google.com/macros/s/AKfycbwXsllfMb6gStHzH8ebO_aP9HO3Cw6tBEYI9Y2mMHypOYHtGORNitx458JbcaEn8we7/exec",
+    "needName": false,
+    "today": {
+      "date": "2026-12-14",
+      "modes": [
+        "ko",
+        "en",
+        "pr-ko",
+        "pr-en",
+        "set:6학년 과학 · 지구와 달의 운동 + 여러 가지 기체 + 식물의 구조와 기능"
+      ]
+    }
   },
   "sets": [
     {
