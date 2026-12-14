@@ -18,7 +18,24 @@
 .lh-card h2 { font-size: 24px; text-align: center; }
 .lh-row { display: grid; grid-template-columns: 140px 1fr; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
 .lh-row select { font-family: inherit; font-size: 15px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink); }
-.lh-setup { padding-top: 40px; }
+.lh-setup { padding-top: 24px; }
+.lh-card.wide { width: min(1100px, 100%); padding: 24px 28px; gap: 16px; }
+.lh-note { color: var(--sub); font-size: 14px; text-align: center; line-height: 1.5; }
+.lh-setup-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 24px; align-items: start; }
+.lh-modes, .lh-opts { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.lh-opt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lh-opt-title { font-weight: 800; font-size: 15px; color: var(--ink); }
+.lh-mode { font-family: inherit; text-align: left; display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; border-radius: 12px;
+           border: 2px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+.lh-mode b { font-size: 20px; }
+.lh-mode small { color: var(--sub); font-size: 14px; line-height: 1.5; }
+.lh-mode.on { border-color: var(--accent2); background: #eef4ff; box-shadow: 0 0 0 3px rgba(47, 111, 214, 0.15); }
+.lh-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.lh-seg button { font-family: inherit; font-size: 15px; font-weight: 700; padding: 8px 16px; border-radius: 999px; border: 1.5px solid var(--line);
+                 background: #fff; color: var(--ink); cursor: pointer; }
+.lh-seg button.on { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+.lh-opt select { width: 100%; min-width: 0; font-family: inherit; font-size: 15px; padding: 9px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+@media (max-width: 760px) { .lh-setup-grid { grid-template-columns: 1fr; } }
 
 .lh-top { width: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px;
           background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; }
