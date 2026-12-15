@@ -453,7 +453,7 @@ const Live = (() => {
       for (const p of arr(this.players)) {
         // 나간 학생은 통째로 정리 (같은 학생의 하위 칸을 함께 지우면 Firebase가 '상위·하위 경로 중복'으로 거부함)
         if (p.online === false) { upd[`players/${p.id}`] = null; continue; }
-        for (const k of ['jamo', 'done', 'cpm', 'acc', 'errors', 'finishedAt', 'dmg', 'combo', 'best', 'attacks']) upd[`players/${p.id}/${k}`] = null;
+        for (const k of ['jamo', 'jamoDone', 'round', 'done', 'cpm', 'acc', 'errors', 'finishedAt', 'dmg', 'combo', 'best', 'attacks']) upd[`players/${p.id}/${k}`] = null;
       }
       this.saved = false;
       await db.ref(`rooms/${this.code}`).update(upd);
@@ -805,7 +805,7 @@ const Live = (() => {
         await ref.update(upd);
         ref.child('online').onDisconnect().set(false);
         this.restore = src && info && src.round === info.round && info.status !== 'lobby' ? src : null;
-        this.code = c.code;
+        this.code = c.code; this.roundKey = '';
         try { localStorage.setItem('typingLiveJoined', c.code); } catch (e) { /* 저장 불가 */ }
         startScreen.classList.add('hidden');
         $('liveScreen').classList.remove('hidden');
@@ -825,7 +825,7 @@ const Live = (() => {
     leave(msg) {
       this.unwatch();
       if (this.code && db) db.ref(`rooms/${this.code}/players/${uid}/online`).set(false).catch(() => {});
-      this.code = null; this.info = null; this.round = 0;
+      this.code = null; this.info = null; this.round = 0; this.roundKey = '';
       try { localStorage.removeItem('typingLiveJoined'); } catch (e) { /* 저장 불가 */ }
       $('liveScreen').classList.add('hidden');
       startScreen.classList.remove('hidden');
@@ -834,16 +834,23 @@ const Live = (() => {
 
     onInfo(info) {
       if (!info) { if (this.code) this.leave('방이 닫혔어요.'); return; }
-      if (info.round !== this.round) {   // 새 판: 내 기록 초기화
-        this.round = info.round;
+      const roundKey = `${this.code}:${info.round}`;
+      if (roundKey !== this.roundKey) {   // 새 방이나 새 판: 내 기록 초기화 (방 번호까지 함께 비교)
+        this.roundKey = roundKey; this.round = info.round;
         Object.assign(this, { idx: 0, jamo: 0, errors: 0, combo: 0, best: 0, dmg: 0, attacks: 0, finishedAt: 0, dirtyWord: false, fogUntil: 0 });
         this.seen = new Set(Object.keys(this.events || {}));
         $('lsInput').value = '';
         const r = this.restore; this.restore = null;
         if (r && r.round === info.round) {
-          Object.assign(this, { idx: r.done || 0, jamo: r.jamoDone != null ? r.jamoDone : (r.jamo || 0), errors: r.errors || 0, dmg: r.dmg || 0,
+          Object.assign(this, { idx: Math.min(r.done || 0, (info.words || []).length), jamo: r.jamoDone != null ? r.jamoDone : (r.jamo || 0), errors: r.errors || 0, dmg: r.dmg || 0,
             best: r.best || 0, combo: r.combo || 0, finishedAt: r.finishedAt || 0, attacks: Math.floor((r.combo || 0) / COMBO_ATTACK) });
         }
+      }
+      // 안전장치: 단어 번호가 목록 끝을 넘으면 레이스는 완주 처리, 레이드는 처음으로
+      const n = (info.words || []).length;
+      if (n && this.idx >= n) {
+        if (info.mode === 'race') { this.idx = n; if (!this.finishedAt) this.finishedAt = now(); }
+        else this.idx %= n;
       }
       const was = this.info && this.info.status;
       this.info = info;
