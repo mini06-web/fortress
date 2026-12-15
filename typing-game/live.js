@@ -615,9 +615,77 @@ const Live = (() => {
       v.appendChild(feed);
     },
 
+    // 시상대 아래: 모든 학생 기록을 항목별로 (각 항목 1등은 강조)
+    resultTable(ps, res) {
+      const info = this.info;
+      const race = info.mode === 'race';
+      const attacks = {};
+      for (const e of arr(this.events)) attacks[e.from] = (attacks[e.from] || 0) + 1;
+      let rows;
+      if (race) {
+        const order = res.ranking || raceRank(ps).map(p => p.id);
+        rows = order.map(id => ps.find(p => p.id === id)).filter(Boolean);
+        rows.push(...ps.filter(p => !order.includes(p.id)));
+      } else {
+        rows = [...ps].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
+      }
+      const cols = race
+        ? [['단어', p => p.done || 0, v => `${v}/${info.count}`],
+           ['완주 시간', p => p.finishedAt ? p.finishedAt - info.startAt : null, v => v == null ? '—' : fmtTime(v), 'min'],
+           ['타수', p => p.cpm || 0, v => `${v}타`],
+           ['정확도', p => p.acc != null ? p.acc : null, v => v == null ? '—' : `${v}%`],
+           ['오타', p => p.errors || 0, v => `${v}번`, 'min'],
+           ['최고 콤보', p => p.best || 0, v => String(v)]]
+        : [['팀', p => p.team || '', v => { const t = teamOf(v); return t ? t.name : '—'; }, 'none'],
+           ['공격', p => p.dmg || 0, v => String(v)],
+           ['방해 공격', p => attacks[p.id] || 0, v => `${v}번`],
+           ['타수', p => p.cpm || 0, v => `${v}타`],
+           ['정확도', p => p.acc != null ? p.acc : null, v => v == null ? '—' : `${v}%`],
+           ['오타', p => p.errors || 0, v => `${v}번`, 'min'],
+           ['최고 콤보', p => p.best || 0, v => String(v)]];
+      // 항목별 1등 값 (오타·완주 시간은 작을수록 좋음, 활동한 학생만 비교)
+      const best = cols.map(([, get, , dir]) => {
+        if (dir === 'none') return undefined;
+        const vals = rows.filter(p => (p.done || 0) > 0).map(get).filter(v => v != null);
+        if (vals.length < 2 || vals.every(v => v === vals[0])) return undefined;   // 모두 같으면 강조 안 함
+        return dir === 'min' ? Math.min(...vals) : Math.max(...vals);
+      });
+      const wrap = el('div', 'lh-table-wrap');
+      const makeTable = (list, offset) => {
+        const table = el('table', 'lh-table');
+        const head = el('tr');
+        for (const t of ['순위', '이름', ...cols.map(c => c[0])]) head.appendChild(el('th', '', t));
+        table.appendChild(head);
+        list.forEach((p, j) => {
+          const i = offset + j;
+          const tr = el('tr', (i < 3 ? 'top' + (i + 1) : '') + (p.online === false ? ' off' : ''));
+          const t = teamOf(p.team);
+          const name = el('td', 'nm', p.name || '');
+          if (!race && t) name.style.color = t.color;
+          tr.append(el('td', 'rk', String(i + 1)), name);
+          cols.forEach(([, get, fmt, dir], k) => {
+            const v = get(p);
+            const td = el('td', v != null && best[k] !== undefined && v === best[k] && (p.done || 0) > 0 ? 'best' : '', fmt(v));
+            if (dir === 'none' && t) td.style.color = t.color;
+            tr.appendChild(td);
+          });
+          table.appendChild(tr);
+        });
+        return table;
+      };
+      // 13명 이상이면 두 칸으로 나눠 한 화면에
+      const half = rows.length > 12 ? Math.ceil(rows.length / 2) : rows.length;
+      const grid = el('div', 'lh-tables' + (half < rows.length ? ' two' : ''));
+      grid.appendChild(makeTable(rows.slice(0, half), 0));
+      if (half < rows.length) grid.appendChild(makeTable(rows.slice(half), half));
+      const table = grid;
+      wrap.append(el('div', 'lh-sub', race ? '📋 모두의 기록' : '📋 모두의 기록 (공격 순)'), table);
+      return wrap;
+    },
+
     renderPodium(v, ps) {
       const res = this.info.results || {};
-      const box = el('div', 'lh-podium');
+      const box = el('div', 'lh-podium' + (ps.length > 6 ? ' compact' : ''));
       const byId = id => ps.find(p => p.id === id);
       if (this.info.mode === 'race') {
         box.appendChild(el('div', 'lh-win', '🏆 타자 레이스 결과'));
@@ -634,8 +702,7 @@ const Live = (() => {
           stand.appendChild(s);
         }
         box.appendChild(stand);
-        const rest = (res.ranking || []).slice(3).map((id, i) => { const p = byId(id); return p ? `${i + 4}. ${p.name}` : ''; }).filter(Boolean);
-        if (rest.length) box.appendChild(el('div', 'lh-rest', rest.join('   ')));
+        box.appendChild(this.resultTable(ps, res));
       } else {
         const win = teamOf((res.teams || [])[0]);
         const w = el('div', 'lh-win', win ? `🏆 ${win.name} 우승!` : '경기 끝');
@@ -658,6 +725,7 @@ const Live = (() => {
           stand.appendChild(s);
         }
         box.appendChild(stand);
+        box.appendChild(this.resultTable(ps, res));
       }
       v.appendChild(box);
     }
