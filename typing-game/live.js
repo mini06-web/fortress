@@ -313,7 +313,16 @@ const Live = (() => {
       this.code = code; this.saved = false; this.lastKey = '';
       const on = (path, fn) => { const r = db.ref(`rooms/${code}/${path}`); const cb = s => { fn(s.val()); this.draw(); }; r.on('value', cb); this.refs.push([r, cb]); };
       on('info', v => { this.info = v; });
-      on('players', v => { this.players = v || {}; });
+      on('players', v => {
+        this.players = v || {};
+        // 다른 기기로 다시 들어온 학생: 예전 기록은 지움
+        for (const [id, p] of Object.entries(this.players)) {
+          if (!p.replaces) continue;
+          const upd = { [`${id}/replaces`]: null };
+          if (this.players[p.replaces]) upd[p.replaces] = null;
+          db.ref(`rooms/${code}/players`).update(upd).catch(() => {});
+        }
+      });
       on('events', v => { this.events = v || {}; });
       this.tick = setInterval(() => this.step(), 250);
     },
@@ -688,28 +697,53 @@ const Live = (() => {
       const box = $('liveJoin');
       box.classList.toggle('show', !!c);
       if (c) $('liveJoinText').textContent = `${c.mode === 'raid' ? '👾' : '🏁'} 선생님이 '${MODE_NAME[c.mode] || '실시간 대결'}' 방을 열었어요 (방 ${c.code})`;
+      // 이 방에 참가했다가 튕긴 학생은 새로고침하면 자동으로 다시 참가
+      let joined = ''; try { joined = localStorage.getItem('typingLiveJoined') || ''; } catch (e) { /* 저장 불가 */ }
+      if (c && joined === c.code && !this.code && c.host !== uid && $('liveHost').classList.contains('hidden')) this.join(true).catch(() => {});
       // 경기 중 방이 닫히면 처음 화면으로
       if (!c && this.code && !$('liveScreen').classList.contains('hidden')) this.leave('선생님이 방을 닫았거나 선생님 화면이 꺼졌어요.');
     },
 
-    async join() {
+    async join(auto) {
       const c = this.current;
-      if (!c) return;
+      if (!c || this.joining) return;
       const name = safeName();
       if (!name) {
+        if (auto) return;
         const inp = $('playerName');
         $('needNameMsg').classList.add('show'); inp.classList.add('need'); inp.focus();
         return;
       }
-      await connect();
-      const ref = db.ref(`rooms/${c.code}/players/${uid}`);
-      const prev = (await ref.once('value')).val();
-      await ref.update({ name, online: true, joinedAt: (prev && prev.joinedAt) || TS() });
-      ref.child('online').onDisconnect().set(false);
-      this.code = c.code;
-      startScreen.classList.add('hidden');
-      $('liveScreen').classList.remove('hidden');
-      this.watch();
+      this.joining = true;
+      try {
+        await connect();
+        const roomRef = db.ref(`rooms/${c.code}`);
+        const [ps, info] = await Promise.all([roomRef.child('players').once('value'), roomRef.child('info').once('value')]).then(r => r.map(x => x.val()));
+        const all = ps || {};
+        // 튕겼다 돌아온 학생: 같은 기기면 내 기록, 다른 기기면 같은 이름의 (연결 끊긴) 기록을 이어받음
+        const prev = all[uid] || null;
+        const oldId = prev ? null : Object.keys(all).find(id => all[id].name === name && all[id].online === false);
+        const src = prev || (oldId ? all[oldId] : null);
+        const upd = { name, online: true, joinedAt: (src && src.joinedAt) || TS() };
+        if (src && src.team) upd.team = src.team;
+        if (oldId) Object.assign(upd, { replaces: oldId, round: src.round || 0, done: src.done || 0, jamo: src.jamo || 0, jamoDone: src.jamoDone || 0,
+          errors: src.errors || 0, dmg: src.dmg || 0, best: src.best || 0, combo: src.combo || 0, finishedAt: src.finishedAt || 0, cpm: src.cpm || 0 });
+        // 레이드가 이미 시작됐는데 팀이 없으면 사람이 가장 적은 팀으로
+        if (info && info.mode === 'raid' && !upd.team && info.status !== 'lobby') {
+          const cnt = {}; for (const p of Object.values(all)) if (p.team) cnt[p.team] = (cnt[p.team] || 0) + 1;
+          upd.team = TEAMS.slice(0, info.teams || 2).sort((a, b) => (cnt[a.id] || 0) - (cnt[b.id] || 0))[0].id;
+        }
+        const ref = roomRef.child(`players/${uid}`);
+        await ref.update(upd);
+        ref.child('online').onDisconnect().set(false);
+        this.restore = src && info && src.round === info.round && info.status !== 'lobby' ? src : null;
+        this.code = c.code;
+        try { localStorage.setItem('typingLiveJoined', c.code); } catch (e) { /* 저장 불가 */ }
+        startScreen.classList.add('hidden');
+        $('liveScreen').classList.remove('hidden');
+        this.watch();
+        if (this.restore) this.toast('다시 들어왔어요! 하던 곳부터 이어서 쳐요 💪');
+      } finally { this.joining = false; }
     },
     watch() {
       this.unwatch();
@@ -723,7 +757,8 @@ const Live = (() => {
     leave(msg) {
       this.unwatch();
       if (this.code && db) db.ref(`rooms/${this.code}/players/${uid}/online`).set(false).catch(() => {});
-      this.code = null; this.info = null;
+      this.code = null; this.info = null; this.round = 0;
+      try { localStorage.removeItem('typingLiveJoined'); } catch (e) { /* 저장 불가 */ }
       $('liveScreen').classList.add('hidden');
       startScreen.classList.remove('hidden');
       if (msg) alert(msg);
@@ -736,6 +771,11 @@ const Live = (() => {
         Object.assign(this, { idx: 0, jamo: 0, errors: 0, combo: 0, best: 0, dmg: 0, attacks: 0, finishedAt: 0, dirtyWord: false, fogUntil: 0 });
         this.seen = new Set(Object.keys(this.events || {}));
         $('lsInput').value = '';
+        const r = this.restore; this.restore = null;
+        if (r && r.round === info.round) {
+          Object.assign(this, { idx: r.done || 0, jamo: r.jamoDone != null ? r.jamoDone : (r.jamo || 0), errors: r.errors || 0, dmg: r.dmg || 0,
+            best: r.best || 0, combo: r.combo || 0, finishedAt: r.finishedAt || 0, attacks: Math.floor((r.combo || 0) / COMBO_ATTACK) });
+        }
       }
       const was = this.info && this.info.status;
       this.info = info;
@@ -824,7 +864,8 @@ const Live = (() => {
         db.ref(`rooms/${this.code}/players/${uid}`).update({
           jamo: this.jamo + (this.finishedAt ? 0 : this.partial()), done: this.idx,
           cpm: this.cpm(), errors: this.errors, acc: Math.round(this.idx / Math.max(1, this.idx + this.errors) * 100),
-          finishedAt: this.finishedAt || 0, dmg: this.dmg, combo: this.combo, best: this.best, online: true
+          finishedAt: this.finishedAt || 0, dmg: this.dmg, combo: this.combo, best: this.best, online: true,
+          round: this.round, jamoDone: this.jamo
         }).catch(() => {});
       };
       clearTimeout(this.pushTimer);
